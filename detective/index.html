@@ -106,6 +106,10 @@
   .foot{margin-top:26px;text-align:center;font-size:12px;color:var(--muted);line-height:1.8}
   .backbtn{margin-top:16px;width:100%;padding:13px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-size:15px;cursor:pointer}
   .empty{font-size:13.5px;color:var(--muted);text-align:center;padding:14px 0 4px}
+  #toast{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%) translateY(-8px);background:var(--navy);color:#fff;padding:11px 18px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:50;box-shadow:0 8px 22px rgba(20,33,61,.3);max-width:88vw;text-align:center}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  #search{width:100%;font-size:15px;padding:11px 13px;border:1.5px solid var(--line);border-radius:12px;margin-top:12px;background:#fffdf7}
+  #demo{width:100%;margin-top:10px;padding:11px;border-radius:12px;border:1.5px dashed var(--gold);background:#fffaf0;color:#9a6a12;font-size:14px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -133,12 +137,15 @@
     <div class="card">
       <h3>第一步 · 你有哪些自动续费？</h3>
       <p class="hint">点分类展开，点服务名添加。列表里没有的，点「＋ 自定义」自己加。价格是常见价，以你的实际扣费为准。</p>
+      <input id="search" placeholder="搜服务名，如：网盘 / 视频 / 音乐">
+      <div class="cats" id="searchbox" style="display:none"></div>
+      <button id="demo">没有想加的？先载入一份示例清单，看看体检效果 →</button>
       <div class="cats" id="cats"></div>
       <div class="form" id="form"></div>
     </div>
 
     <div class="card">
-      <h3>我的订阅清单</h3>
+      <div style="display:flex;align-items:center"><h3 style="flex:1">我的订阅清单</h3><button id="clearAll" style="border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:99px;padding:5px 12px;font-size:12px;cursor:pointer">清空</button></div>
       <div id="mylist"><p class="empty">还没有添加，先从上面挑几个你正在用的吧</p></div>
     </div>
   </div>
@@ -148,15 +155,19 @@
       <div class="t">体检结论</div>
       <div class="big">一年被扣 <span class="gold" id="v-year">¥0</span></div>
       <p id="v-line"></p>
+      <p id="v-score" style="margin-top:10px;font-size:15.5px;color:var(--gold2);font-weight:700"></p>
     </div>
+    <div id="upcoming"></div>
     <div class="savedbar" id="savedbar"></div>
     <div id="zombiebox"></div>
     <div id="allbox"></div>
+    <button class="backbtn" id="ics" style="background:var(--navy);color:#fff;border-color:var(--navy);font-weight:700">把每月扣费日导出到日历提醒（.ics）</button>
     <button class="backbtn" id="back">← 回去继续盘点</button>
     <p class="foot">数据只存在你自己的手机浏览器里，不上传任何服务器。<br>关闭步骤按主流版本整理，个别版本菜单名称可能略有不同。</p>
   </div>
 </div>
 
+<div id="toast"></div>
 <button class="bigbtn" id="cta">开始体检 · 看看一年被扣多少</button>
 
 <script>
@@ -182,6 +193,8 @@ let subs = JSON.parse(localStorage.getItem("xfdt_subs")||"[]");
 let curCat=null, draft=null;
 
 const $=id=>document.getElementById(id);
+let toastTimer;
+function toast(t){const el=$("toast");el.textContent=t;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2200)}
 const money=n=>"¥"+(Math.round(n*100)/100).toLocaleString("zh-CN");
 function yearly(s){return s.cycle==="month"?s.price*12:s.price}
 function saveAll(){localStorage.setItem("xfdt_subs",JSON.stringify(subs))}
@@ -245,7 +258,7 @@ function renderForm(){
     if(!(price>0)){alert("填一下每次扣费金额");return}
     const day=Math.min(28,Math.max(1,parseInt($("f-day")&&$("f-day").value)||1));
     subs.push({name,price,cycle:draft.cycle,channel:draft.channel,use:draft.use,useLabel:draft.useLabel||"偶尔用",day,done:false});
-    draft=null; saveAll(); renderForm(); renderMine(); renderHead();
+    draft=null; saveAll(); renderForm(); renderMine(); renderHead(); toast("已加入清单："+name);
   };
 }
 function renderMine(){
@@ -270,10 +283,19 @@ function stepsFor(s){
   const base=(CHANNEL_STEPS[s.channel]||CHANNEL_STEPS["官网/其他"]).slice();
   return base;
 }
+function nextDate(s){const now=new Date();let d=new Date(now.getFullYear(),now.getMonth(),s.day);if(d<=now)d=new Date(now.getFullYear(),now.getMonth()+1,s.day);return d}
 function renderReport(){
   const total=subs.reduce((a,s)=>a+yearly(s),0);
   const zombies=subs.filter(s=>s.use==="zombie");
   const zsum=zombies.reduce((a,s)=>a+yearly(s),0);
+  let score=100;
+  if(total>0)score-=Math.round(zsum/total*60);
+  score-=Math.max(0,subs.length-6)*2;
+  score=Math.max(10,Math.min(100,score));
+  const grade=score>=85?"优秀":score>=70?"良好":score>=50?"要注意":"该大扫除了";
+  $("v-score").textContent=subs.length?`订阅健康分 ${score} · ${grade}`:"";
+  const ups=subs.filter(s=>s.cycle==="month"&&!s.done).map(s=>({s,d:nextDate(s)})).sort((a,b)=>a.d-b.d).slice(0,3);
+  $("upcoming").innerHTML=ups.length?`<div class="card"><h3>⏰ 接下来要扣的</h3>${ups.map(({s,d})=>{const days=Math.round((d-new Date())/86400000);return `<div class="myitem"><div class="nm"><b>${s.name}</b><span>${d.getMonth()+1}月${d.getDate()}号 · ${s.channel}扣费</span></div><div class="pr">${money(s.price)}<span>${days===0?"就是今天":days+" 天后"}</span></div></div>`}).join("")}</div>`:"";
   $("v-year").textContent=money(total);
   $("v-line").textContent = subs.length
     ? `你一共 ${subs.length} 个自动续费，平均每月 ${money(total/12)}。${zombies.length?`其中 ${zombies.length} 个你已经几乎不用了，还在每年扣你 ${money(zsum)}——这部分是今天最值得处理掉的。`:"暂时没发现僵尸订阅，保持得不错，记得每隔几个月再来盘一次。"}`
@@ -313,6 +335,44 @@ $("back").onclick=()=>{
   $("report").style.display="none"; $("intake").style.display="block";
   $("cta").style.display="block"; window.scrollTo({top:0,behavior:"smooth"});
 };
+$("ics").onclick=()=>{
+  const m=subs.filter(s=>s.cycle==="month");
+  if(!m.length){alert("你现在没有按月扣费的订阅可以导出");return}
+  const dt=d=>d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0");
+  const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//xfdt//CN"];
+  m.forEach((s,i)=>{const d=nextDate(s);lines.push("BEGIN:VEVENT","UID:xfdt-"+i+"-"+Date.now()+"@detective","DTSTART;VALUE=DATE:"+dt(d),"RRULE:FREQ=MONTHLY","SUMMARY:自动续费扣费提醒："+s.name+" "+money(s.price),"END:VEVENT")});
+  lines.push("END:VCALENDAR");
+  const blob=new Blob([lines.join("\r\n")],{type:"text/calendar"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="续费扣费提醒.ics";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  toast("已生成日历提醒文件，打开它就能加进日历");
+};
+const DEMO=[
+ {name:"腾讯视频 VIP",price:25,cycle:"month",channel:"支付宝",use:"zombie",useLabel:"忘了还有这个",day:12,done:false},
+ {name:"百度网盘 SVIP",price:25,cycle:"month",channel:"微信",use:"zombie",useLabel:"几乎没用",day:3,done:false},
+ {name:"网易云音乐 黑胶VIP",price:15,cycle:"month",channel:"支付宝",use:"keep",useLabel:"天天用",day:8,done:false},
+ {name:"iCloud+",price:21,cycle:"month",channel:"App Store",use:"mid",useLabel:"偶尔用",day:1,done:false},
+ {name:"Keep 会员",price:228,cycle:"year",channel:"支付宝",use:"zombie",useLabel:"几乎没用",day:1,done:false},
+ {name:"京东 PLUS",price:99,cycle:"year",channel:"微信",use:"mid",useLabel:"偶尔用",day:1,done:false}
+];
+$("demo").onclick=()=>{
+  if(subs.length&&!confirm("载入示例会替换你现在的清单，继续吗？"))return;
+  subs=JSON.parse(JSON.stringify(DEMO)); saveAll(); renderMine(); renderHead();
+  toast("示例清单已载入，点最下面「开始体检」看效果");
+  $("mylist").scrollIntoView({behavior:"smooth",block:"center"});
+};
+$("clearAll").onclick=()=>{
+  if(!subs.length)return;
+  if(!confirm("确定要清空整个清单吗？"))return;
+  subs=[]; saveAll(); renderMine(); renderHead(); toast("清单已清空");
+};
+$("search").addEventListener("input",e=>{
+  const q=e.target.value.trim(); const box=$("searchbox");
+  if(!q){box.style.display="none";box.innerHTML="";return}
+  const hits=[]; Object.values(CATS).flat().forEach(([n,p])=>{if(n.toLowerCase().includes(q.toLowerCase()))hits.push([n,p])});
+  box.style.display="flex"; box.innerHTML="";
+  if(!hits.length){box.innerHTML='<span style="font-size:13px;color:var(--muted)">没找到，试试点下面的「＋ 自定义」自己加</span>';return}
+  hits.forEach(([name,price])=>{const d=document.createElement("div");d.className="chip";d.textContent=name+" · "+price+"元/月起";d.onclick=()=>{draft={name,price,cycle:"month",channel:"支付宝",use:"mid",useLabel:"偶尔用",day:1};renderForm();$("form").scrollIntoView({behavior:"smooth",block:"center"})};box.appendChild(d)});
+});
 renderCats(); renderMine(); renderHead();
 </script>
 </body>
