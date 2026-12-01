@@ -3,204 +3,1901 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>月度做工看板 · 美团风格（可直接抄的功能版）</title>
+<title>月度 KPI 做工看板</title>
+<!--
+  月度 KPI 做工看板 · 参考实现（单文件版）
+  按《月度KPI做工看板-复刻提示词》全规格实现：功能不删减。
+  结构对照规格：§2 硬约束 / §3 视觉令牌 / §4 布局骨架 / §5 四视图三模式 /
+  §6 数据模型(IndexedDB kpi-board v2: roster+ticks; localStorage kpi.* 键名与规格一致) /
+  §7 判定引擎 / §8 节奏引擎 / §9 导入流水线+九项自检 / §10 三张表 / §11 AI 三入口(可降级) /
+  §12 空态与引导 / §13 必备功能 / §14 边界容错 / §15 验收 / §16 禁区。
+  Excel 解析用 SheetJS(CDN)；CDN 不可用时 CSV 仍可原生导入，页面其余功能不受影响。
+-->
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
-  *{margin:0;padding:0;box-sizing:border-box}
-  body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:#F5F5F5;color:#333;-webkit-font-smoothing:antialiased}
-  .wrap{max-width:1080px;margin:0 auto;padding:0 24px 40px}
-  header{background:#FFD100;padding:20px 0 18px;margin-bottom:20px}
-  header .wrap{padding-bottom:0;display:flex;align-items:flex-end;justify-content:space-between}
-  h1{font-size:24px;color:#111;font-weight:800;letter-spacing:.5px}
-  .sub{font-size:13px;color:rgba(17,17,17,.62);margin-top:5px}
-  .month{display:flex;align-items:center;gap:10px;font-size:15px;color:#111;font-weight:700}
-  .month button{width:30px;height:30px;border:none;border-radius:8px;background:rgba(255,255,255,.55);font-size:16px;cursor:pointer;color:#111}
-  .month button:active{background:rgba(255,255,255,.9)}
-  .card{background:#fff;border:1px solid #EEEEEE;border-radius:12px;padding:20px}
-  .card h2{font-size:16px;color:#111;font-weight:700;margin-bottom:16px}
-  .card h2 .note{font-size:12px;color:#999;font-weight:400;margin-left:8px}
-  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px}
-  .kpi{background:#fff;border:1px solid #EEEEEE;border-radius:12px;padding:18px 20px}
-  .kpi .name{font-size:13px;color:#999;margin-bottom:8px}
-  .kpi .num{font-size:30px;font-weight:800;color:#111;line-height:1.1}
-  .kpi .num small{font-size:14px;font-weight:600;color:#666;margin-left:2px}
-  .kpi .delta{font-size:12px;margin-top:8px;color:#999}
-  .up{color:#00B578}.down{color:#FF4D4F}
-  .row2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
-  .prog{margin-bottom:18px}
-  .prog:last-child{margin-bottom:2px}
-  .prog .line{display:flex;justify-content:space-between;font-size:14px;margin-bottom:8px}
-  .prog .line b{color:#111}
-  .prog .line .pct{color:#666;font-size:13px}
-  .bar{height:10px;background:#F0F0F0;border-radius:99px;overflow:hidden}
-  .bar i{display:block;height:100%;background:#FFD100;border-radius:99px;transition:width .4s}
-  .chart{display:flex;align-items:flex-end;height:170px;padding-top:8px}
-  .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
-  .col .v{font-size:12px;color:#666;margin-bottom:6px;font-weight:600}
-  .col .b{width:38px;background:#FFD100;border-radius:6px 6px 0 0}
-  .col .b.dim{background:#FFE873}
-  .col .w{font-size:12px;color:#999;margin-top:8px}
-  .chips{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
-  .chip{border:1px solid #E5E5E5;background:#fff;color:#666;border-radius:99px;padding:6px 14px;font-size:13px;cursor:pointer}
-  .chip.on{background:#FFD100;border-color:#FFD100;color:#111;font-weight:700}
-  table{width:100%;border-collapse:collapse;font-size:14px}
-  th{background:#FAFAFA;color:#666;font-weight:600;text-align:left;padding:11px 12px;border-bottom:1px solid #EEEEEE;font-size:13px}
-  td{padding:13px 12px;border-bottom:1px solid #EEEEEE}
-  tr:last-child td{border-bottom:none}
-  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
-  .tag{display:inline-block;font-size:12px;padding:3px 10px;border-radius:99px;font-weight:600}
-  .tag.done{background:#E6F7F0;color:#00B578}
-  .tag.doing{background:#FFF6D6;color:#8A6D00}
-  .tag.todo{background:#F0F0F0;color:#888}
-  .del{border:none;background:none;color:#CCC;font-size:16px;cursor:pointer;padding:2px 6px}
-  .del:hover{color:#FF4D4F}
-  .addform{display:grid;grid-template-columns:1.6fr .9fr .9fr .6fr .9fr .9fr auto;gap:8px;margin-top:16px}
-  .addform input,.addform select{font-size:13px;padding:9px 10px;border:1px solid #E5E5E5;border-radius:8px;background:#fff;color:#333;width:100%}
-  .addbtn{background:#FFD100;border:none;border-radius:8px;padding:9px 16px;font-size:13px;font-weight:700;color:#111;cursor:pointer;white-space:nowrap}
-  .addbtn:active{filter:brightness(.95)}
-  .reset{float:right;font-size:12px;color:#BBB;background:none;border:none;cursor:pointer;font-weight:400}
-  .empty{font-size:13px;color:#999;text-align:center;padding:18px 0 6px}
-  .foot{font-size:12px;color:#BBB;text-align:center;margin-top:22px}
-  @media (max-width:760px){.kpis{grid-template-columns:repeat(2,1fr)}.row2{grid-template-columns:1fr}.addform{grid-template-columns:1fr 1fr}}
+:root{
+  --bg:#F7F6F2; --card:#FFFFFF;
+  --bd:#E9E9E4; --bd2:#EBEBE6; --bd3:#F0F0F0;
+  --tx:#1A1A1A; --tx2:#4D4D4D; --tx3:#6B6B68; --tx4:#9E9E9E; --tx5:#A8A8A2; --faint:#BFBFBF;
+  --brand:#FFD100; --brand-h:#F5B800; --brand-tx:#E8B800; --brand-deep:#8A5A00;
+  --danger:#E04B3A; --danger-bg:#FDECEA; --danger-deep:#C0341F;
+  --warn-tx:#B26A00; --warn-bg:#FFFCF0;
+  --ok:#1F7A44; --ok-bg:#EEF7F1;
+  --n1:#F3F3EE; --n2:#F7F7F4; --n3:#F5F5F2;
+  --amber:#D48806;
+  --shadow:0 1px 2px rgba(26,26,26,.04);
+  --shadow-pop:0 8px 28px rgba(26,26,26,.13);
+  --r-card:12px; --r-btn:8px; --r-tag:4px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+  background:var(--bg);color:var(--tx);font-size:13px;line-height:1.5;overflow:hidden}
+.num{font-variant-numeric:tabular-nums}
+button{font:inherit;cursor:pointer;background:none;border:none;color:inherit}
+input,select,textarea{font:inherit;color:inherit}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#D8D8D2;border-radius:4px}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- 布局骨架 §4 ---------- */
+#app{display:flex;height:100vh;overflow:hidden}
+#sidebar{width:236px;flex:0 0 236px;background:var(--card);border-right:1px solid var(--bd);
+  display:flex;flex-direction:column;min-height:0}
+#main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+#assistant{width:292px;flex:0 0 292px;background:var(--card);border-left:1px solid var(--bd);
+  display:flex;flex-direction:column;min-height:0}
+@media (max-width:1279px){#assistant{display:none}#assistant.open{display:flex;position:fixed;top:0;right:0;bottom:0;z-index:70;box-shadow:var(--shadow-pop)}}
+@media (max-width:1023px){#sidebar{display:none}#sidebar.open{display:flex;position:fixed;top:0;left:0;bottom:0;z-index:70;box-shadow:var(--shadow-pop)}}
+
+/* ---------- 侧边栏 ---------- */
+.sb-logo{padding:14px 16px 10px;border-bottom:1px solid var(--bd3)}
+.sb-logo .t{font-size:14.5px;font-weight:600}
+.sb-logo .s{font-size:11px;color:var(--tx4);margin-top:1px}
+.sb-sec{padding:10px 10px 4px;font-size:11px;font-weight:600;color:var(--tx4);display:flex;align-items:center;justify-content:space-between}
+.sb-scroll{overflow-y:auto;flex:1;min-height:0;padding-bottom:8px}
+.kpi-item{display:flex;align-items:center;gap:6px;padding:6px 10px;margin:1px 6px;border-radius:8px;cursor:pointer;position:relative}
+.kpi-item:hover{background:var(--n2)}
+.kpi-item.sel{background:var(--n1)}
+.kpi-item.sel::before{content:"";position:absolute;left:-6px;top:50%;transform:translateY(-50%);width:2px;height:12px;background:var(--brand-tx);border-radius:1px}
+.kpi-item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
+.kpi-item .ct{font-size:11px;color:var(--tx4)}
+.kpi-item .plus{width:18px;height:18px;border-radius:4px;color:var(--tx4);font-size:14px;line-height:1;display:none;align-items:center;justify-content:center}
+.kpi-item:hover .plus{display:flex}
+.kpi-item .plus:hover{background:var(--bd2);color:var(--tx)}
+.nav-item{display:flex;align-items:center;gap:8px;padding:6px 10px;margin:1px 6px;border-radius:8px;cursor:pointer;position:relative;font-size:12.5px;color:var(--tx2)}
+.nav-item:hover{background:var(--n2)}
+.nav-item.sel{background:var(--n1);color:var(--tx);font-weight:500}
+.nav-item.sel::before{content:"";position:absolute;left:-6px;top:50%;transform:translateY(-50%);width:2px;height:12px;background:var(--brand-tx);border-radius:1px}
+.sb-today{border-top:1px solid var(--bd3);padding:10px 14px 12px}
+.sb-today .lab{font-size:11px;color:var(--tx4);font-weight:600}
+.sb-today .big{font-size:32px;font-weight:700;line-height:1.15}
+.sb-today .big small{font-size:13px;color:var(--tx4);font-weight:400}
+.sb-today .bar{height:4px;background:var(--n1);border-radius:2px;margin:6px 0 8px;overflow:hidden}
+.sb-today .bar i{display:block;height:100%;background:var(--brand);border-radius:2px;transition:width .3s}
+.sb-today .dist{display:flex;flex-wrap:wrap;gap:4px}
+.sb-today .cmp{font-size:11px;color:var(--tx3);margin-top:7px}
+
+/* ---------- 顶栏 ---------- */
+#header{height:48px;flex:0 0 48px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--bd);background:var(--bg)}
+#header .ttl{font-size:14.5px;font-weight:600;white-space:nowrap}
+#header .ctx{font-size:12px;color:var(--tx3);white-space:nowrap}
+#header .sp{flex:1}
+.hbtn{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 11px;border-radius:var(--r-btn);
+  border:1px solid var(--bd);background:var(--card);font-size:12.5px;color:var(--tx2);white-space:nowrap}
+.hbtn:hover{background:var(--n2);color:var(--tx)}
+.hbtn.primary{background:var(--brand);border-color:var(--brand);color:var(--tx);font-weight:600}
+.hbtn.primary:hover{background:var(--brand-h)}
+.icon-btn{width:30px;height:30px;border-radius:var(--r-btn);display:inline-flex;align-items:center;justify-content:center;color:var(--tx3);border:1px solid transparent}
+.icon-btn:hover{background:var(--n2);color:var(--tx)}
+
+/* ---------- 提示条 §12 ---------- */
+#strip{flex:0 0 auto;display:flex;gap:6px;padding:8px 14px 0;flex-wrap:wrap}
+.capsule{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 10px;border-radius:13px;
+  background:var(--card);border:1px solid var(--bd2);font-size:11.5px;color:var(--tx2)}
+.capsule.warn{background:var(--warn-bg);border-color:rgba(255,209,0,.45);color:var(--warn-tx)}
+.capsule b{font-weight:600}
+.capsule .lk{color:var(--brand-deep);font-weight:600;cursor:pointer;white-space:nowrap}
+.capsule.warn .lk{color:var(--warn-tx);text-decoration:underline}
+.capsule .x{color:var(--tx5);cursor:pointer;padding:0 1px}
+
+/* ---------- 指标卡行 §13 KpiStrip ---------- */
+#kpiStrip{flex:0 0 auto;display:flex;gap:10px;padding:10px 14px 2px;overflow-x:auto}
+.kcard{flex:0 0 188px;width:188px;background:var(--card);border:1px solid var(--bd);border-radius:var(--r-card);
+  padding:10px 12px 9px;cursor:pointer;box-shadow:var(--shadow);position:relative}
+.kcard:hover{border-color:#DCDCD4}
+.kcard.sel{border-color:var(--tx3)}
+.kcard .nm{font-size:11.5px;color:var(--tx4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:52px}
+.kcard .row{display:flex;align-items:baseline;gap:3px;margin-top:2px}
+.kcard .done{font-size:23px;font-weight:600;line-height:1.1}
+.kcard .tgt{font-size:12px;color:var(--tx4)}
+.kcard .badge{position:absolute;top:9px;right:10px}
+.kcard .bar{height:4px;background:var(--n1);border-radius:2px;margin:7px 0 6px;position:relative}
+.kcard .bar i{display:block;height:100%;background:var(--brand);border-radius:2px;transition:width .3s}
+.kcard .bar .tick{position:absolute;top:-2px;width:1.5px;height:8px;background:var(--tx2);border-radius:1px}
+.kcard .ft{display:flex;justify-content:space-between;font-size:11px;color:var(--tx3)}
+.kcard .ft .r{color:var(--tx4)}
+
+/* 徽标 */
+.badge{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:var(--r-tag);
+  font-size:10.5px;font-weight:500;white-space:nowrap}
+.b-done{background:rgba(255,209,0,.22);color:var(--brand-deep)}
+.b-agree{background:rgba(212,136,6,.12);color:var(--warn-tx)}
+.b-refused{background:rgba(224,75,58,.10);color:var(--danger-deep)}
+.b-grey{background:rgba(102,102,102,.12);color:#666}
+.b-ok{background:var(--ok-bg);color:var(--ok)}
+.b-plain{background:var(--n1);color:var(--tx3)}
+.b-status-ok{background:rgba(255,209,0,.10);color:var(--brand-deep)}
+.b-status-no{background:rgba(212,136,6,.12);color:var(--warn-tx)}
+.b-action{background:rgba(212,136,6,.10);color:var(--warn-tx);max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.b-ahead{background:var(--ok-bg);color:var(--ok)}
+.b-behind{background:var(--danger-bg);color:var(--danger-deep)}
+
+/* ---------- 主滚动区与表格卡 ---------- */
+#scroll{flex:1;overflow-y:auto;min-height:0;padding:10px 14px 16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r-card);box-shadow:var(--shadow)}
+.tcard{display:flex;flex-direction:column;min-height:0}
+.tbar{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--bd3);flex-wrap:wrap}
+.tbar .seg{display:inline-flex;background:var(--n1);border-radius:8px;padding:2px}
+.tbar .seg button{height:24px;padding:0 10px;border-radius:6px;font-size:12px;color:var(--tx3)}
+.tbar .seg button.sel{background:var(--brand);color:var(--tx);font-weight:600}
+.tbar .seg2{display:inline-flex;background:var(--n1);border-radius:8px;padding:2px}
+.tbar .seg2 button{height:24px;padding:0 10px;border-radius:6px;font-size:12px;color:var(--tx3)}
+.tbar .seg2 button.sel{background:var(--card);color:var(--tx);font-weight:600;box-shadow:var(--shadow)}
+.search{display:flex;align-items:center;gap:5px;height:28px;padding:0 9px;border:1px solid var(--bd);border-radius:var(--r-btn);background:var(--card);min-width:170px}
+.search input{border:none;outline:none;flex:1;font-size:12.5px;background:transparent;min-width:0}
+.search input::placeholder{color:var(--faint)}
+select.sel-in{height:28px;border:1px solid var(--bd);border-radius:var(--r-btn);background:var(--card);font-size:12.5px;padding:0 6px;color:var(--tx2)}
+.tscroll{overflow:auto;min-height:0;flex:1}
+.tfoot{border-top:1px solid var(--bd3);padding:7px 12px;font-size:11.5px;color:var(--tx4);display:flex;align-items:center;gap:8px}
+.tfoot .x{margin-left:auto;cursor:pointer;color:var(--tx5)}
+.tfoot .x:hover{color:var(--tx)}
+
+/* 表格通用 */
+table{border-collapse:collapse;width:100%}
+thead th{position:sticky;top:0;background:var(--card);z-index:3;font-size:11px;font-weight:600;color:var(--tx4);
+  text-align:left;padding:7px 8px;border-bottom:1px solid var(--bd3);white-space:nowrap}
+tbody td{padding:7px 8px;border-bottom:1px solid var(--bd3);font-size:12.5px;vertical-align:middle}
+.empty-line{text-align:center;color:var(--tx4);font-size:12.5px;padding:34px 0}
+
+/* 按房东表 §10.1 */
+tr.host-row{cursor:pointer}
+tr.host-row:hover{background:var(--n2)}
+tr.grp-row td{background:var(--n2);font-size:11.5px;font-weight:600;color:var(--warn-tx)}
+tr.prod-row td{background:#FCFCFA}
+tr.prod-row:hover{background:var(--n2)}
+tr.dropped{opacity:.5}
+.cb{width:17px;height:17px;border:1.5px solid #C9C9C2;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;
+  font-size:12px;color:var(--tx);background:var(--card);flex:0 0 auto;cursor:pointer;user-select:none;line-height:1}
+.cb.on{background:var(--brand);border-color:var(--brand)}
+.cb.half{background:var(--brand);border-color:var(--brand)}
+.cb.half::after{content:"";width:8px;height:2.5px;background:var(--tx);border-radius:1px}
+.host-nm{font-weight:500;font-size:13px}
+.host-sub{font-size:11px;color:var(--tx4);margin-top:1px}
+.host-sub .cp{cursor:pointer}
+.host-sub .cp:hover{color:var(--tx)}
+.mini-bar{height:3px;background:var(--n1);border-radius:2px;width:110px;display:inline-block;vertical-align:middle;overflow:hidden}
+.mini-bar i{display:block;height:100%;background:var(--brand)}
+.prod-nm{font-size:12.5px}
+.prod-id{font-size:11px;color:var(--tx5)}
+.vline{display:inline-block;width:2px;height:14px;background:var(--bd);border-radius:1px;vertical-align:middle;margin-right:2px}
+.row-acts{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.mini-btn{height:22px;padding:0 8px;border-radius:11px;font-size:11px;color:var(--tx3);border:1px solid transparent;display:inline-flex;align-items:center;gap:3px}
+.mini-btn:hover{background:var(--n1);color:var(--tx)}
+.mini-btn.ghost{color:var(--tx4)}
+.res-group{display:inline-flex;gap:4px;align-items:center}
+.res-group button{height:22px;padding:0 8px;border-radius:11px;font-size:11px;background:var(--n1);color:var(--tx2)}
+.res-group button:hover{background:var(--bd2)}
+.note-txt{font-size:12px;color:var(--tx3);max-width:170px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+.note-in{height:24px;border:1px solid var(--brand-tx);border-radius:6px;padding:0 7px;font-size:12px;outline:none;width:170px}
+.advice-box{font-size:12px;color:var(--tx2);background:var(--warn-bg);border:1px solid rgba(255,209,0,.45);border-radius:8px;padding:7px 9px;margin:5px 0 2px;max-width:520px}
+.skel{color:var(--tx5);font-size:12px}
+tr.focus-flash td{box-shadow:inset 0 0 0 1.5px rgba(14,124,95,.5)}
+
+/* 对比表 §10.3 */
+.cross td.cell{cursor:pointer;text-align:center;font-weight:500}
+.cross td.cell:hover{outline:1.5px solid rgba(14,124,95,.5);outline-offset:-1.5px}
+.c-0{background:var(--n3);color:var(--tx4)}
+.c-l{background:rgba(255,209,0,.14)}
+.c-m{background:rgba(255,209,0,.38)}
+.c-f{background:var(--ok-bg);color:var(--ok)}
+.cross td.first{position:sticky;left:0;background:var(--card);z-index:2;font-weight:500}
+.cross th.first{position:sticky;left:0;z-index:4}
+.cross th.kh{cursor:pointer}
+.cross th.kh:hover{color:var(--tx)}
+
+/* 今天先打这 N 个 */
+#todayFirst{flex:0 0 auto;padding:8px 14px 0;display:none}
+.tf-card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r-card);box-shadow:var(--shadow);padding:9px 12px}
+.tf-card .h{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.tf-card .h b{font-size:13px}
+.tf-card .h .rule{font-size:11px;color:var(--tx4)}
+.tf-list{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tf-chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border-radius:13px;background:var(--n2);border:1px solid var(--bd2);font-size:12px;cursor:pointer}
+.tf-chip:hover{background:var(--n1)}
+.tf-chip .why{font-size:10.5px;color:var(--warn-tx)}
+
+/* 空态 §12 */
+.empty-wrap{display:flex;justify-content:center;padding:26px 10px}
+.empty-card{max-width:760px;width:100%;background:var(--card);border:1px solid var(--bd);border-radius:var(--r-card);box-shadow:var(--shadow);overflow:hidden}
+.empty-cols{display:flex;gap:0}
+.empty-l{flex:1;padding:22px 24px}
+.empty-l .step{font-size:11px;color:var(--brand-deep);font-weight:600;letter-spacing:.04em}
+.empty-l h2{font-size:17px;font-weight:600;margin:6px 0 8px}
+.empty-l p{font-size:12.5px;color:var(--tx3);line-height:1.7}
+.empty-l .btns{margin-top:16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.empty-l .lk{font-size:12px;color:var(--tx3);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.empty-r{width:290px;flex:0 0 290px;background:var(--n3);border-left:1px solid var(--bd3);padding:18px}
+.pv-row{margin-bottom:13px}
+.pv-row .t{display:flex;justify-content:space-between;font-size:12px;color:var(--tx2)}
+.pv-row .t b{font-weight:600}
+.pv-row .bar{height:3px;background:var(--bd2);border-radius:2px;margin-top:5px}
+.pv-row .bar i{display:block;height:100%;background:var(--brand);border-radius:2px}
+.empty-r .foot{font-size:11px;color:var(--tx4);margin-top:4px}
+.empty-feats{display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1px solid var(--bd3)}
+.empty-feats div{padding:12px 16px;border-right:1px solid var(--bd3)}
+.empty-feats div:last-child{border-right:none}
+.empty-feats b{display:block;font-size:12.5px;margin-bottom:2px}
+.empty-feats span{font-size:11.5px;color:var(--tx4)}
+@media (max-width:760px){.empty-cols{flex-direction:column}.empty-r{width:auto;flex:none;border-left:none;border-top:1px solid var(--bd3)}}
+
+/* 视图通用 */
+.view-h{display:flex;align-items:center;gap:10px;margin:2px 0 10px;flex-wrap:wrap}
+.view-h .t{font-size:14.5px;font-weight:600}
+.view-h .s{font-size:11.5px;color:var(--tx4)}
+.pace-table td .sub{font-size:11px;color:var(--tx4)}
+.req-sum{font-size:11.5px;color:var(--tx3);cursor:pointer;max-width:340px;display:inline-block}
+.req-sum:hover{color:var(--tx)}
+.req-add{font-size:11.5px;color:var(--brand-deep);cursor:pointer;font-weight:500}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:10px}
+.stat-box{background:var(--card);border:1px solid var(--bd);border-radius:var(--r-card);box-shadow:var(--shadow);padding:12px 14px}
+.stat-box .lab{font-size:11px;color:var(--tx4);font-weight:600}
+.stat-box .v{font-size:23px;font-weight:600;margin-top:2px}
+.stat-box .s{font-size:11.5px;color:var(--tx3);margin-top:2px}
+.f-row{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--bd3);font-size:12.5px;flex-wrap:wrap}
+.f-row:last-child{border-bottom:none}
+.f-row .lab{width:130px;color:var(--tx3);flex:0 0 130px}
+.f-in{height:30px;border:1px solid var(--bd);border-radius:var(--r-btn);padding:0 9px;font-size:12.5px;background:var(--card);outline:none}
+.f-in:focus{border-color:var(--brand-tx)}
+textarea.f-in{height:auto;padding:7px 9px;line-height:1.5;resize:vertical}
+
+/* 右栏 问助手 §11 */
+.as-h{height:48px;flex:0 0 48px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--bd3)}
+.as-h .t{font-size:13.5px;font-weight:600}
+.as-body{flex:1;overflow-y:auto;padding:12px 14px;min-height:0}
+.as-msg{font-size:12.5px;line-height:1.65;margin-bottom:12px;white-space:pre-wrap;word-break:break-word}
+.as-msg.me{background:var(--n2);border-radius:8px;padding:8px 10px}
+.as-msg .src{display:block;margin-top:5px;font-size:11px;color:var(--tx4)}
+.as-quick{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.as-quick button{height:24px;padding:0 9px;border-radius:12px;background:var(--n1);font-size:11.5px;color:var(--tx2)}
+.as-quick button:hover{background:var(--bd2)}
+.as-in{display:flex;gap:7px;padding:10px 12px;border-top:1px solid var(--bd3)}
+.as-in input{flex:1;height:32px;border:1px solid var(--bd);border-radius:var(--r-btn);padding:0 10px;font-size:12.5px;outline:none;min-width:0}
+.as-in input:focus{border-color:var(--brand-tx)}
+
+/* 弹窗 / 抽屉 */
+.mask{position:fixed;inset:0;background:rgba(26,26,26,.34);z-index:80;display:none;align-items:flex-start;justify-content:center;padding:5vh 14px 14px}
+.mask.open{display:flex}
+.dlg{background:var(--card);border-radius:14px;box-shadow:var(--shadow-pop);width:100%;max-height:88vh;display:flex;flex-direction:column;overflow:hidden}
+.dlg-h{display:flex;align-items:center;gap:8px;padding:13px 16px;border-bottom:1px solid var(--bd3)}
+.dlg-h .t{font-size:14px;font-weight:600}
+.dlg-h .s{font-size:11.5px;color:var(--tx4)}
+.dlg-b{overflow-y:auto;padding:14px 16px;min-height:0}
+.dlg-f{display:flex;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid var(--bd3);flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 14px;border-radius:var(--r-btn);
+  border:1px solid var(--bd);background:var(--card);font-size:12.5px;color:var(--tx2)}
+.btn:hover{background:var(--n2);color:var(--tx)}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:var(--tx);font-weight:600}
+.btn.primary:hover{background:var(--brand-h)}
+.btn.danger{color:var(--danger-deep);border-color:#F3C4BC}
+.btn.danger:hover{background:var(--danger-bg)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sm{height:27px;padding:0 10px;font-size:12px}
+.drop-zone{border:1.5px dashed #D8D8CF;border-radius:var(--r-card);padding:20px;text-align:center;color:var(--tx3);font-size:12.5px;cursor:pointer;background:var(--n2)}
+.drop-zone:hover,.drop-zone.over{border-color:var(--brand-tx);background:var(--warn-bg)}
+.plan-box{border:1px solid var(--bd);border-radius:var(--r-card);padding:11px 12px;margin-bottom:10px}
+.plan-box .ph{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.plan-box .ph b{font-size:13px}
+.chk-line{display:flex;align-items:flex-start;gap:7px;font-size:12.5px;padding:5px 0}
+.chk-line .st{flex:0 0 auto;margin-top:1px}
+.chk-pass{color:var(--ok)} .chk-fail{color:var(--danger-deep)} .chk-warn{color:var(--warn-tx)}
+.force-line{display:flex;gap:7px;align-items:flex-start;background:var(--warn-bg);border:1px solid rgba(255,209,0,.45);
+  border-radius:8px;padding:9px 11px;font-size:12.5px;margin-top:10px}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:340px;max-width:92vw;background:var(--card);z-index:85;
+  box-shadow:var(--shadow-pop);transform:translateX(105%);transition:transform .22s;display:flex;flex-direction:column}
+.drawer.open{transform:none}
+.drawer .dlg-h{flex:0 0 auto}
+.drawer .dlg-b{flex:1}
+.chg-box{border:1px solid var(--bd2);border-radius:10px;padding:10px 12px;margin-bottom:9px;font-size:12.5px}
+.chg-box .t{font-weight:600;margin-bottom:3px}
+.chg-box .d{color:var(--tx3);font-size:12px;line-height:1.7}
+
+/* toast */
+#toasts{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:120;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.toast{background:var(--tx);color:#FFF;font-size:12.5px;padding:8px 14px;border-radius:8px;box-shadow:var(--shadow-pop);max-width:min(640px,92vw);text-align:center}
+.toast.err{background:var(--danger-deep)}
+
+/* 全屏模式 §4 */
+body.full #sidebar,body.full #assistant,body.full #header,body.full #strip,body.full #kpiStrip,body.full #todayFirst{display:none!important}
+body.full #scroll{padding:0}
+body.full .tcard{position:fixed;inset:0;z-index:60;border-radius:0;border:none}
+.hide{display:none!important}
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap">
-    <div>
-      <h1>月度做工看板</h1>
-      <div class="sub">美团民宿 · 商家拓展（示例数据，可替换）</div>
+<div id="app">
+  <!-- 左侧栏 §4 -->
+  <aside id="sidebar">
+    <div class="sb-logo">
+      <div class="t">月度 KPI 做工看板</div>
+      <div class="s" id="sbMonth">—</div>
     </div>
-    <div class="month"><button id="prevM">‹</button><span id="mLabel"></span><button id="nextM">›</button></div>
+    <div class="sb-scroll">
+      <div class="sb-sec"><span>考核项</span><button class="icon-btn" id="btnAddKpi" title="新增考核项" style="width:20px;height:20px;font-size:15px">＋</button></div>
+      <div id="kpiList"></div>
+      <div id="addKpiBox" class="hide" style="padding:4px 8px">
+        <input class="f-in" id="addKpiIn" placeholder="考核项名字，回车确定" style="width:100%;height:28px;font-size:12.5px">
+      </div>
+      <div class="sb-sec" style="margin-top:8px"><span>视图</span></div>
+      <div id="navList">
+        <div class="nav-item" data-view="list">▤ 名单</div>
+        <div class="nav-item" data-view="pace">◔ 节奏</div>
+        <div class="nav-item" data-view="situation">☀ 今天情况</div>
+        <div class="nav-item" data-view="data">⚙ 数据</div>
+      </div>
+    </div>
+    <div class="sb-today">
+      <div class="lab">今日进度（做成的）</div>
+      <div class="big num"><span id="todayDone">0</span><small> / <span id="todayTotal">0</span> 条在册</small></div>
+      <div class="bar"><i id="todayBar" style="width:0%"></i></div>
+      <div class="dist" id="todayDist"></div>
+      <div class="cmp" id="todayCmp"></div>
+    </div>
+  </aside>
+
+  <!-- 主区 -->
+  <div id="main">
+    <div id="header">
+      <button class="icon-btn" id="btnMenu" title="菜单">☰</button>
+      <span class="ttl">做工看板</span>
+      <span class="ctx" id="hdCtx">—</span>
+      <span class="sp"></span>
+      <button class="hbtn" id="btnChanges" title="换表记录">⇄ 换表记录</button>
+      <button class="hbtn" id="btnFull" title="表格全屏（Esc 退出）">⛶ 全屏</button>
+      <button class="hbtn" id="btnAssistant" title="问助手">问助手</button>
+      <button class="hbtn primary" id="btnUpload">＋ 上传表格</button>
+      <input type="file" id="fileIn" accept=".xlsx,.xls,.csv" class="hide">
+    </div>
+    <div id="strip"></div>
+    <div id="kpiStrip"></div>
+    <div id="todayFirst"></div>
+    <div id="scroll">
+      <div id="viewRoot"></div>
+    </div>
   </div>
-</header>
 
-<div class="wrap">
-  <div class="kpis" id="kpis"></div>
-
-  <div class="row2">
-    <div class="card">
-      <h2>月度目标完成进度</h2>
-      <div id="progs"></div>
+  <!-- 右栏 问助手 §11 -->
+  <aside id="assistant">
+    <div class="as-h"><span class="t">问助手</span><span style="font-size:11px;color:var(--tx4)" id="asMode"></span><span class="sp" style="flex:1"></span><button class="icon-btn" id="asClose">✕</button></div>
+    <div class="as-body" id="asBody"></div>
+    <div class="as-in">
+      <input id="asInput" placeholder="问一句，比如：先打谁最省力？">
+      <button class="btn primary sm" id="asSend" style="height:32px">问</button>
     </div>
-    <div class="card">
-      <h2>每周新签趋势<span class="note">单位：家</span></h2>
-      <div class="chart" id="chart"></div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>商家跟进明细<button class="reset" id="resetBtn">恢复示例数据</button></h2>
-    <div class="chips" id="filters">
-      <button class="chip on" data-f="all">全部</button>
-      <button class="chip" data-f="done">已上线</button>
-      <button class="chip" data-f="doing">跟进中</button>
-      <button class="chip" data-f="todo">待拜访</button>
-    </div>
-    <table>
-      <thead><tr><th>商家名称</th><th>类型</th><th>当前阶段</th><th class="num">房源数</th><th>预计上线</th><th>状态</th><th></th></tr></thead>
-      <tbody id="tbody"></tbody>
-    </table>
-    <p class="empty" id="emptyTip" style="display:none">这个状态下还没有商家</p>
-    <div class="addform">
-      <input id="f-name" placeholder="商家名称">
-      <select id="f-type"><option>精品民宿</option><option>公寓</option><option>客栈</option><option>酒店</option></select>
-      <select id="f-stage"><option>意向沟通</option><option>资料审核</option><option>已签约</option><option>待拜访</option></select>
-      <input id="f-rooms" type="number" min="0" placeholder="房源数">
-      <input id="f-date" placeholder="预计上线 如 12月03日">
-      <select id="f-status"><option value="doing">跟进中</option><option value="done">已上线</option><option value="todo">待拜访</option></select>
-      <button class="addbtn" id="addBtn">＋ 添加</button>
-    </div>
-  </div>
-
-  <div class="foot">功能版 UI 参考 · 月份可切换 / 环比自动算 / 明细可增删（存浏览器本地）· 数据为示例，接入时替换 DATA 即可</div>
+  </aside>
 </div>
 
+<!-- 导入弹窗 §9（自检结果渲染在弹窗内部，不用浮层） -->
+<div class="mask" id="importMask">
+  <div class="dlg" style="max-width:780px">
+    <div class="dlg-h"><span class="t" id="impTitle">上传表格</span><span class="s" id="impSub"></span><span style="flex:1"></span><button class="icon-btn" data-close="importMask">✕</button></div>
+    <div class="dlg-b" id="impBody"></div>
+    <div class="dlg-f" id="impFoot"></div>
+  </div>
+</div>
+
+<!-- 设定目标与考核要求 §13 -->
+<div class="mask" id="goalMask">
+  <div class="dlg" style="max-width:720px">
+    <div class="dlg-h"><span class="t">设定目标与考核要求</span><span class="s">目标留空 = 按名单条数算；要求会带进导入解析和问助手</span><span style="flex:1"></span><button class="icon-btn" data-close="goalMask">✕</button></div>
+    <div class="dlg-b" id="goalBody"></div>
+    <div class="dlg-f"><span style="flex:1"></span><button class="btn" data-close="goalMask">取消</button><button class="btn primary" id="goalSave">保存</button></div>
+  </div>
+</div>
+
+<!-- 判定口径（改判定列后老数据现场复算 §15-5） -->
+<div class="mask" id="judgeMask">
+  <div class="dlg" style="max-width:640px">
+    <div class="dlg-h"><span class="t">判定口径</span><span class="s" id="judgeSub"></span><span style="flex:1"></span><button class="icon-btn" data-close="judgeMask">✕</button></div>
+    <div class="dlg-b" id="judgeBody"></div>
+    <div class="dlg-f"><span style="flex:1"></span><button class="btn" data-close="judgeMask">取消</button><button class="btn primary" id="judgeSave">按这个口径重算</button></div>
+  </div>
+</div>
+
+<!-- 加房东 §13 -->
+<div class="mask" id="hostMask">
+  <div class="dlg" style="max-width:420px">
+    <div class="dlg-h"><span class="t">手动加房东</span><span class="s" id="hostSub"></span><span style="flex:1"></span><button class="icon-btn" data-close="hostMask">✕</button></div>
+    <div class="dlg-b">
+      <div class="f-row"><span class="lab">房东 ID</span><input class="f-in" id="hostIdIn" style="flex:1" placeholder="必填"></div>
+      <div class="f-row"><span class="lab">房东昵称</span><input class="f-in" id="hostNameIn" style="flex:1" placeholder="可空"></div>
+      <div class="f-row"><span class="lab">房源名</span><input class="f-in" id="hostProdIn" style="flex:1" placeholder="必填"></div>
+      <div class="f-row"><span class="lab">城市 / BD</span><input class="f-in" id="hostCityIn" style="flex:1" placeholder="可空"></div>
+    </div>
+    <div class="dlg-f"><span style="flex:1"></span><button class="btn" data-close="hostMask">取消</button><button class="btn primary" id="hostSave">加进名单</button></div>
+  </div>
+</div>
+
+<!-- 昵称本 §13 -->
+<div class="mask" id="nickMask">
+  <div class="dlg" style="max-width:520px">
+    <div class="dlg-h"><span class="t">昵称本</span><span class="s" id="nickCov"></span><span style="flex:1"></span><button class="icon-btn" data-close="nickMask">✕</button></div>
+    <div class="dlg-b">
+      <p style="font-size:12.5px;color:var(--tx3);line-height:1.7">导入一份 CSV（两列：房东ID、昵称），名单里没昵称的房东会自动补上；也可以直接从名单里已有的名字回填。</p>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+        <button class="btn" id="nickImportBtn">导入昵称 CSV</button>
+        <button class="btn" id="nickRefreshBtn">从名单刷新昵称</button>
+        <input type="file" id="nickFileIn" accept=".csv" class="hide">
+      </div>
+      <div id="nickList" style="margin-top:12px;font-size:12px;color:var(--tx3)"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 落后提醒 §8.4 -->
+<div class="mask" id="alarmMask">
+  <div class="dlg" style="max-width:430px">
+    <div class="dlg-h"><span class="t">落后提醒</span></div>
+    <div class="dlg-b" id="alarmBody" style="font-size:13px;line-height:1.75"></div>
+    <div class="dlg-f"><button class="btn" id="alarmMute">今天不再提</button><span style="flex:1"></span><button class="btn" id="alarmClose">知道了</button><button class="btn primary" id="alarmGo">去看节奏</button></div>
+  </div>
+</div>
+
+<!-- 首次引导 / 教程 §12 -->
+<div class="mask" id="guideMask">
+  <div class="dlg" style="max-width:520px">
+    <div class="dlg-h"><span class="t">使用教程</span><span style="flex:1"></span><button class="icon-btn" data-close="guideMask">✕</button></div>
+    <div class="dlg-b" style="font-size:13px;line-height:1.9">
+      <p><b>1 · 传表</b>：点右上角「上传表格」，把老板发的考核表传上来。表头不用改，它自己认考核项、认达标列；口径对不上会在导入前用九项自检拦下来。</p>
+      <p><b>2 · 勾选</b>：每天打开先看「今天先打这几个」，打完一个点一行就勾上；打完电话点「记结果」记下答应了 / 明确不做 / 联系不上 / 已下架。只有「做成了」算进度。</p>
+      <p><b>3 · 设目标</b>：在「节奏」页点「设定目标与考核要求」，填这个月每项要做成多少、怎么算达标。之后看板会按工作日算你应做到哪、每天还要打几个。</p>
+      <p style="color:var(--tx3);font-size:12.5px">数据只存在这台电脑的浏览器里（IndexedDB），不上传任何服务器。第二天老板发新表，正常导入即可：消失的房源会标「已掉出」，不会悄悄删掉。</p>
+    </div>
+    <div class="dlg-f"><span style="flex:1"></span><button class="btn primary" data-close="guideMask">开始用</button></div>
+  </div>
+</div>
+
+<!-- 通用确认 -->
+<div class="mask" id="confirmMask">
+  <div class="dlg" style="max-width:400px">
+    <div class="dlg-h"><span class="t" id="cfTitle">确认</span></div>
+    <div class="dlg-b" id="cfBody" style="font-size:13px;line-height:1.7"></div>
+    <div class="dlg-f"><span style="flex:1"></span><button class="btn" data-close="confirmMask">取消</button><button class="btn danger" id="cfOk">删除</button></div>
+  </div>
+</div>
+
+<!-- 换表记录抽屉 §13 -->
+<div class="drawer" id="chgDrawer">
+  <div class="dlg-h"><span class="t">换表记录</span><span style="flex:1"></span><button class="icon-btn" id="chgClose">✕</button></div>
+  <div class="dlg-b" id="chgBody"></div>
+</div>
+
+<div id="toasts"></div>
 <script>
-/* ============ 数据层：换成真实数据时只改这里 ============ */
-/* 每月一条：sign 新签商家数, rooms 上线房源数, visits 拜访次数, gmv 交易额(万元),
-   targets 月度目标, weekly 每周新签数, merchants 商家明细 */
-const DATA = {
-  "2026-10": { sign:16, rooms:117, visits:89, gmv:37.0,
-    targets:{sign:22, rooms:140, visits:90}, weekly:[3,4,4,5,0],
-    merchants:[
-      {name:"南湖公园湖景民宿", type:"精品民宿", stage:"已签约", rooms:10, date:"10月20日", status:"done"},
-      {name:"航洋城城市公寓", type:"公寓", stage:"资料审核", rooms:22, date:"11月02日", status:"doing"}
-    ]},
-  "2026-11": { sign:18, rooms:126, visits:86, gmv:42.6,
-    targets:{sign:25, rooms:150, visits:90}, weekly:[3,5,4,6,0],
-    merchants:[
-      {name:"青秀山云栖民宿", type:"精品民宿", stage:"已签约", rooms:12, date:"11月28日", status:"done"},
-      {name:"邕江湾江景公寓", type:"公寓", stage:"资料审核", rooms:26, date:"12月03日", status:"doing"},
-      {name:"东盟商务区星野小筑", type:"精品民宿", stage:"意向沟通", rooms:8, date:"12月10日", status:"doing"},
-      {name:"五象湖畔度假公寓", type:"公寓", stage:"待拜访", rooms:18, date:"—", status:"todo"},
-      {name:"中山路老街院子", type:"客栈", stage:"已签约", rooms:6, date:"11月25日", status:"done"}
-    ]},
-  "2026-12": { sign:2, rooms:9, visits:11, gmv:5.2,
-    targets:{sign:26, rooms:160, visits:95}, weekly:[2,0,0,0,0],
-    merchants:[
-      {name:"邕江湾江景公寓", type:"公寓", stage:"已签约", rooms:26, date:"12月03日", status:"doing"}
-    ]}
+"use strict";
+/* ================= 工具 ================= */
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad2=n=>String(n).padStart(2,"0");
+const dstr=d=>d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate());
+const todayStr=()=>dstr(new Date());
+const monthOf=ds=>ds.slice(0,7);
+const curMonth=()=>todayStr().slice(0,7);
+const round1=x=>Math.round(x*10)/10;
+const fmtN=x=>{const v=round1(x);return Number.isInteger(v)?String(v):v.toFixed(1)};
+function toast(msg,err){const t=document.createElement("div");t.className="toast"+(err?" err":"");t.textContent=msg;$("#toasts").appendChild(t);setTimeout(()=>{t.style.opacity="0";t.style.transition="opacity .3s"},3400);setTimeout(()=>t.remove(),3800)}
+function copyText(txt,msg){const done=()=>toast(msg||("已复制 "+txt));if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done).catch(()=>fallbackCopy(txt,done))}else fallbackCopy(txt,done)}
+function fallbackCopy(txt,done){const ta=document.createElement("textarea");ta.value=txt;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy")}catch(e){}ta.remove();done()}
+let confirmCb=null;
+function askConfirm(title,body,okText,cb){$("#cfTitle").textContent=title;$("#cfBody").innerHTML=body;$("#cfOk").textContent=okText||"删除";confirmCb=cb;openMask("confirmMask")}
+$("#cfOk").addEventListener("click",()=>{closeMask("confirmMask");if(confirmCb)confirmCb()});
+function openMask(id){$("#"+id).classList.add("open")}
+function closeMask(id){$("#"+id).classList.remove("open")}
+$$("[data-close]").forEach(b=>b.addEventListener("click",()=>closeMask(b.dataset.close)));
+$$(".mask").forEach(m=>m.addEventListener("mousedown",e=>{if(e.target===m)m.classList.remove("open")}));
+
+/* ================= 日历与工作日 §8.1 =================
+   2026 年节假日按规格写死（官方公告）；2027 年数据未在规格中给出，
+   缺失年份按纯周一~周五算，界面不假装知道节假日（§8.1）。 */
+const HOLIDAYS={
+ 2026:{off:[["2026-01-01","2026-01-03"],["2026-02-15","2026-02-23"],["2026-04-04","2026-04-06"],["2026-05-01","2026-05-05"],["2026-06-19","2026-06-21"],["2026-09-25","2026-09-27"],["2026-10-01","2026-10-07"]],
+       on:["2026-02-14","2026-02-28","2026-05-09","2026-09-20","2026-10-10"]}
 };
-const MONTHS = Object.keys(DATA).sort();
-const TAG = {done:["done","已上线"], doing:["doing","跟进中"], todo:["todo","待拜访"]};
-
-/* ============ 状态：当前月份 + 本地保存的明细修改 ============ */
-let cur = "2026-11", filter = "all";
-function merchantsOf(m){
-  try{ const saved = localStorage.getItem("wb-"+m); if(saved) return JSON.parse(saved); }catch(e){}
-  return JSON.parse(JSON.stringify(DATA[m].merchants));
+function isWorkday(ds){
+  const y=+ds.slice(0,4),H=HOLIDAYS[y];
+  if(H){ if(H.on.includes(ds))return true; for(const[a,b]of H.off){if(ds>=a&&ds<=b)return false} }
+  const dow=new Date(ds+"T12:00:00").getDay(); return dow>=1&&dow<=5;
 }
-function saveMerchants(m, list){ try{ localStorage.setItem("wb-"+m, JSON.stringify(list)); }catch(e){} }
-let merchants = merchantsOf(cur);
-
-const $ = id => document.getElementById(id);
-function delta(now, prev){ if(prev==null) return '<span>—</span>'; const d = Math.round((now-prev)/prev*100);
-  return d>=0 ? `<span class="up">▲ ${d}%</span> 环比上月` : `<span class="down">▼ ${Math.abs(d)}%</span> 环比上月`; }
-
-function render(){
-  const d = DATA[cur], idx = MONTHS.indexOf(cur), p = idx>0 ? DATA[MONTHS[idx-1]] : null;
-  const [y, mo] = cur.split("-");
-  $("mLabel").textContent = `${y} 年 ${parseInt(mo)} 月`;
-  $("prevM").disabled = idx<=0; $("nextM").disabled = idx>=MONTHS.length-1;
-  $("prevM").style.opacity = idx<=0 ? .35 : 1; $("nextM").style.opacity = idx>=MONTHS.length-1 ? .35 : 1;
-
-  const signed = merchants.filter(x=>x.status==="done").length;
-  $("kpis").innerHTML = [
-    ["本月新签商家", d.sign, "家", p && p.sign],
-    ["新增上线房源", d.rooms, "套", p && p.rooms],
-    ["客户拜访", d.visits, "次", p && p.visits],
-    ["本月交易额", d.gmv, "万元", p && p.gmv]
-  ].map(([n,v,u,pv])=>`<div class="kpi"><div class="name">${n}</div><div class="num">${v}<small>${u}</small></div><div class="delta">${delta(v, pv==null?null:pv)}</div></div>`).join("");
-
-  const rows = [["新签商家", d.sign, d.targets.sign, "家"],["上线房源", d.rooms, d.targets.rooms, "套"],["客户拜访", d.visits, d.targets.visits, "次"]];
-  $("progs").innerHTML = rows.map(([n,v,t,u])=>{ const pct = Math.min(100, Math.round(v/t*100));
-    return `<div class="prog"><div class="line"><b>${n}</b><span class="pct">${v} / ${t} ${u} · ${pct}%</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>`; }).join("");
-
-  const max = Math.max(...d.weekly, 1);
-  $("chart").innerHTML = d.weekly.map((v,i)=>`<div class="col"><div class="v">${v||"—"}</div><div class="b ${i<3?"dim":""}" style="height:${Math.max(6, v/max*100)}px"></div><div class="w">第 ${i+1} 周</div></div>`).join("");
-
-  const list = merchants.filter(x=>filter==="all" || x.status===filter);
-  $("tbody").innerHTML = list.map(x=>{ const gi = merchants.indexOf(x); const [cls, label] = TAG[x.status];
-    return `<tr><td>${x.name}</td><td>${x.type}</td><td>${x.stage}</td><td class="num">${x.rooms}</td><td>${x.date}</td><td><span class="tag ${cls}">${label}</span></td><td><button class="del" data-i="${gi}" title="删除">×</button></td></tr>`; }).join("");
-  $("emptyTip").style.display = list.length ? "none" : "block";
-  document.querySelectorAll("#tbody .del").forEach(b=>b.onclick = ()=>{ merchants.splice(+b.dataset.i,1); saveMerchants(cur, merchants); render(); });
+function monthCal(month){ // §8.2 的日历量
+  const[y,m]=month.split("-").map(Number);
+  const days=new Date(y,m,0).getDate();
+  let workdays=0;const wdList=[];
+  for(let d=1;d<=days;d++){const ds=month+"-"+pad2(d);if(isWorkday(ds)){workdays++;wdList.push(ds)}}
+  const t=todayStr();let elapsed=0;
+  if(t.startsWith(month)){const day=+t.slice(8,10);for(let d=1;d<=day;d++){if(isWorkday(month+"-"+pad2(d)))elapsed++}}
+  else if(t>month)elapsed=workdays;
+  return{days,workdays,elapsed,left:workdays-elapsed,wdList,hasHolidayData:!!HOLIDAYS[y]};
 }
 
-$("prevM").onclick = ()=>{ const i = MONTHS.indexOf(cur); if(i>0){ cur = MONTHS[i-1]; merchants = merchantsOf(cur); render(); } };
-$("nextM").onclick = ()=>{ const i = MONTHS.indexOf(cur); if(i<MONTHS.length-1){ cur = MONTHS[i+1]; merchants = merchantsOf(cur); render(); } };
-$("filters").onclick = e=>{ const b = e.target.closest(".chip"); if(!b) return;
-  document.querySelectorAll("#filters .chip").forEach(c=>c.classList.remove("on")); b.classList.add("on"); filter = b.dataset.f; render(); };
-$("addBtn").onclick = ()=>{
-  const name = $("f-name").value.trim(); if(!name){ $("f-name").focus(); return; }
-  merchants.push({ name, type:$("f-type").value, stage:$("f-stage").value,
-    rooms: parseInt($("f-rooms").value)||0, date: $("f-date").value.trim()||"—", status:$("f-status").value });
-  saveMerchants(cur, merchants);
-  $("f-name").value = ""; $("f-rooms").value = ""; $("f-date").value = "";
-  render();
-};
-$("resetBtn").onclick = ()=>{ try{ localStorage.removeItem("wb-"+cur); }catch(e){} merchants = merchantsOf(cur); render(); };
+/* ================= 判定引擎 §7 ================= */
+const DONE_WORDS=["是","达标","已达标","已完成","完成","已报名","报名","已签约","已上线","有效","y","yes","true","1","1.0"];
+const FAIL_WORDS=["否","未达标","未完成","未报名","待办","待做","无效","n","no","false","0","0.0"];
+const NUM_HINT=/系数|次数|天数|金额|数量|间夜|分数|得分|个数|单量|人数|率$|值$|数$|分$/;
+function cleanCell(v){ // §14：NULL/-/暂无 一律当空
+  if(v===null||v===undefined)return"";
+  const s=String(v).trim();
+  if(s===""||s==="NULL"||s==="null"||s==="-"||s==="—"||s==="暂无")return"";
+  return s;
+}
+function cleanNum(v){ // §14：千分位、百分号、"16.5分" 先清洗
+  const s=cleanCell(v).replace(/,/g,"").replace(/%$/,"").replace(/分$/,"");
+  if(s==="")return null; const n=Number(s); return Number.isFinite(n)?n:null;
+}
+/* §7.1 单值判定：返回 true/false/null(判不了) */
+function isDoneValue(value,header){
+  const s=cleanCell(value); if(s==="")return null;
+  const low=s.toLowerCase(),h=String(header||"");
+  if(DONE_WORDS.includes(low))return true;
+  if(FAIL_WORDS.includes(low))return false;
+  if(/未达标|未完成|未报名/.test(s))return false;
+  if(/(达标|已完成|已报名|已签约)/.test(s)&&!/未|不/.test(s))return true;
+  const n=cleanNum(s);
+  if(n!==null&&NUM_HINT.test(h))return n>0;
+  return null;
+}
+/* §7.3 单条规则判定 rule={judgeCol,min,max,passValues,failValues,whenCol,whenValue} */
+function judgeOneRule(value,header,rule){
+  rule=rule||{};
+  const s=cleanCell(value); if(s==="")return null;
+  if(rule.min!=null||rule.max!=null){
+    const n=cleanNum(s); if(n===null)return null;
+    if(rule.min!=null&&n<rule.min)return false;
+    if(rule.max!=null&&n>rule.max)return false;
+    return true;
+  }
+  const pass=rule.passValues||[],fail=rule.failValues||[];
+  if(pass.includes(s))return true;
+  if(fail.includes(s))return false;
+  if(pass.length&&!fail.length)return false;
+  return isDoneValue(s,header);
+}
+/* 从列名解析内置门槛，如 基础信息6项分≥13 / ≤5 */
+function headerThreshold(header){
+  const m=String(header||"").match(/([≥≤])\s*(\d+(?:\.\d+)?)/);
+  if(!m)return null; const n=Number(m[2]);
+  return m[1]==="≥"?{min:n}:{max:n};
+}
+/* §7.2 判定列自动识别打分 */
+function statusScore(header,values,kpiName){
+  const h=String(header||"");let sc=0;
+  if(kpiName&&h.includes(kpiName))sc+=4;
+  if(h.includes("达标"))sc+=3;
+  if(h.includes("报名"))sc+=2;
+  if(/是否|状态/.test(h))sc+=2;
+  if(/^t-\d+/.test(h))sc+=1;
+  if(/折深|折扣|特价/.test(h))sc+=1;
+  if(/系数|率|金额|天数|数量|间夜|分数|得分|单量|人数|数$/.test(h))sc-=1;
+  if(/退出|曾|历史|最近/.test(h))sc-=2;
+  if(/未达标|未报名|未完成|待做|剩余|缺口/.test(h))sc-=4;
+  if(/拜访|到店|回访/.test(h))sc-=6;
+  const vals=[...new Set((values||[]).map(cleanCell).filter(x=>x!==""))];
+  if(vals.length>0&&vals.length<=4&&vals.every(v=>isDoneValue(v,h)!==null))sc+=3;
+  return sc;
+}
+/* §7.4 由 status+judgeName 复算（改口径后老数据现场重判，不用重导） */
+function judgeOneLoose(value,head){
+  const th=headerThreshold(head);
+  if(th&&(th.min!=null||th.max!=null))return judgeOneRule(value,head,th);
+  if(NUM_HINT.test(head)&&!/是否|达标|报名|状态/.test(head)){const n=cleanNum(value);if(n!==null&&cleanCell(value)!=="")return n>0}
+  return isDoneValue(value,head);
+}
+function statusVerdict(status,judgeName){
+  const vals=String(status||"").split("/").map(x=>x.trim());
+  const heads=String(judgeName||"").split("+").map(x=>x.trim()).filter(Boolean);
+  if(!heads.length)return null;
+  let pairs=[];
+  if(vals.length===heads.length){pairs=heads.map((h,i)=>[vals[i],h])}
+  else{ // 数量对不齐：按值的形态去匹配列名
+    const used=new Set();
+    for(const v of vals){
+      let hi=heads.findIndex((h,i)=>!used.has(i)&&((cleanNum(v)!==null&&(headerThreshold(h)||NUM_HINT.test(h)))||(cleanNum(v)===null&&/是否|达标|报名|状态/.test(h))));
+      if(hi<0)hi=heads.findIndex((h,i)=>!used.has(i));
+      if(hi<0)break; used.add(hi); pairs.push([v,heads[hi]]);
+    }
+  }
+  let anyTrue=false;
+  for(const[v,h]of pairs){const r=judgeOneLoose(v,h);if(r===false)return false;if(r===true)anyTrue=true}
+  return anyTrue?true:null;
+}
+function rowDone(row){ // §7.4：先现场复算，复算判不了才用存量 done
+  if(row.listOnly)return false;
+  const v=statusVerdict(row.status,row.judgeName);
+  return v!==null?v:!!row.done;
+}
+/* §7.5 待办文案：已达标不生成；minus/plus/set */
+function computeAction(cells,action){
+  if(!action||!action.col)return"";
+  const cur=cleanNum(cells[action.col]); const note=action.note||"";
+  if(action.op==="set")return note;
+  if(cur===null)return note||"";
+  let nv=null;
+  if(action.op==="minus")nv=cur-Number(action.value||0);
+  if(action.op==="plus")nv=cur+Number(action.value||0);
+  if(nv===null)return note||"";
+  const f=x=>{const v=Math.round(x*100)/100;return Number.isInteger(v)?String(v):String(v)};
+  return (note?note+" ":"")+action.col+" "+f(cur)+" → "+f(nv);
+}
 
-render();
+/* ================= 节奏引擎 §8.2 ================= */
+function paceOf(month,dateStr,target,doneCount,rowCount){
+  const cal=monthCal(month);
+  const tgt=(target===null||target===undefined||target==="")?rowCount:target;
+  const done=doneCount, remain=Math.max(0,tgt-done);
+  const expected=tgt*cal.workdays? tgt*(cal.elapsed/cal.workdays):0;
+  const gap=done-expected, gapRate=tgt>0?gap/tgt:0;
+  let status;
+  if(!tgt||tgt<=0)status="idle";
+  else if(done>=tgt)status="done";
+  else if(cal.left===0&&remain>0)status="behind";
+  else if(gapRate>=0.05)status="ahead";
+  else if(gapRate<=-0.05)status="behind";
+  else status="ontrack";
+  const dailyNeed=cal.left>0?remain/cal.left:remain;
+  return{target:tgt,done,remain,expected,gap,gapRate,status,cal,dailyNeed,
+    timeRate:cal.days? (+dateStr.slice(8,10))/cal.days:0, workRate:cal.workdays?cal.elapsed/cal.workdays:0};
+}
+const PACE_BADGE={idle:["未设目标","b-plain"],done:["已完成","b-ok"],ahead:["超前","b-ahead"],behind:["落后","b-behind"],ontrack:["跟得上","b-plain"]};
+function paceBadgeText(p){
+  if(p.status==="ahead")return"快 +"+fmtN(p.gap);
+  if(p.status==="behind")return"慢 −"+fmtN(Math.abs(p.gap));
+  return PACE_BADGE[p.status][0];
+}
+function paceLine(p){ // §8.3 一句话结论
+  if(p.status==="idle")return"还没填目标";
+  if(p.status==="done")return"已完成 "+p.done+"/"+p.target;
+  if(p.status==="behind")return"落后 "+fmtN(Math.abs(p.gap))+"，每天要打 "+fmtN(p.dailyNeed);
+  if(p.status==="ahead")return"超前 "+fmtN(p.gap)+"，还剩 "+p.remain;
+  return"跟得上，还剩 "+p.remain+"（每天 "+fmtN(p.dailyNeed)+"）";
+}
+
+/* ================= 存储 §6 ================= */
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let settings=LS.get("kpi-board-settings-v2",{});
+if(!settings.goals)settings.goals={};
+if(!settings.modes)settings.modes={};
+if(!settings.view)settings.view="list";
+if(!settings.kpi)settings.kpi=""; // "" = 全部考核项
+if(!("paceMuteDate" in settings))settings.paceMuteDate="";
+if(!settings.paceAlarmSeen)settings.paceAlarmSeen={};
+if(!settings.sample)settings.sample=false;
+function saveSettings(){LS.set("kpi-board-settings-v2",settings)}
+let kpiRules=LS.get("kpi.rules.v1",{});           // {考核项名:{text,judgeCol,at}, "*":{...}}
+let longNotes=LS.get("kpi.notes.v1",[]);          // 长期经验，最多 12 条
+let nickmap=LS.get("kpi.nickmap",{});
+let nameBook=LS.get("kpi-name-book-v1",{});
+let changesLog=LS.get("kpi.changes.v1",[]);
+let adviceCache=LS.get("kpi.advice.v1",{});
+let aiCfg={key:LS.get("kpi.ai.key",""),model:LS.get("kpi.ai.model",""),base:LS.get("kpi.ai.base","")};
+function rulesTextFor(kpi){const r=kpiRules[kpi]||kpiRules["*"];return r? (r.text||""):""}
+
+const DB={db:null,
+  open(){return new Promise((res,rej)=>{
+    const rq=indexedDB.open("kpi-board",2);
+    rq.onupgradeneeded=e=>{const db=e.target.result;
+      if(!db.objectStoreNames.contains("roster")){const s=db.createObjectStore("roster",{keyPath:"id"});s.createIndex("month","month",{unique:false});s.createIndex("kpi","kpi",{unique:false})}
+      if(!db.objectStoreNames.contains("ticks")){const s=db.createObjectStore("ticks",{keyPath:"id"});s.createIndex("month","month",{unique:false});s.createIndex("date","date",{unique:false});s.createIndex("rosterId","rosterId",{unique:false})}};
+    rq.onsuccess=()=>{DB.db=rq.result;res()};
+    rq.onerror=()=>rej(rq.error);
+  })},
+  tx(store,mode){return DB.db.transaction(store,mode).objectStore(store)},
+  all(store){return new Promise((res,rej)=>{const out=[];const rq=DB.tx(store,"readonly").openCursor();
+    rq.onsuccess=()=>{const c=rq.result;if(c){out.push(c.value);c.continue()}else res(out)};rq.onerror=()=>rej(rq.error)})},
+  putMany(store,rows){return new Promise((res,rej)=>{ // §14：批量一次事务写，失败整体报错
+    const tx=DB.db.transaction(store,"readwrite");const s=tx.objectStore(store);
+    rows.forEach(r=>s.put(r)); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); tx.onabort=()=>rej(tx.error)})},
+  delMany(store,keys){return new Promise((res,rej)=>{const tx=DB.db.transaction(store,"readwrite");const s=tx.objectStore(store);
+    keys.forEach(k=>s.delete(k)); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error)})},
+  clear(store){return new Promise((res,rej)=>{const rq=DB.tx(store,"readwrite").clear();rq.onsuccess=()=>res();rq.onerror=()=>rej(rq.error)})}
+};
+
+/* 全局数据缓存 */
+let ROSTER=[],TICKS=[];
+let tickByKey=new Map(); // rosterId@@date -> tick
+function rebuildTickIndex(){tickByKey=new Map();TICKS.forEach(t=>tickByKey.set(t.rosterId+"@@"+t.date,t))}
+function tickOf(rosterId,date){return tickByKey.get(rosterId+"@@"+(date||todayStr()))}
+function isDoneTick(t){return t&&(t.result===""||t.result==="done")}
+async function reloadData(){ROSTER=await DB.all("roster");TICKS=await DB.all("ticks");rebuildTickIndex()}
+function rosterIdOf(kpi,hostId,hostName,productId,productName,month){
+  return [kpi,(hostId||hostName||"").trim(),(productId||productName||"").trim(),month].join("||");
+}
+function monthRows(month,kpi){return ROSTER.filter(r=>r.month===month&&(!kpi||r.kpi===kpi))}
+function liveRows(month,kpi){return monthRows(month,kpi).filter(r=>!r.dropped)}
+function doneCountFor(month,kpi){ // §8.2 done = 本月 result 为空/done 的不同 rosterId 数
+  const ids=new Set();const pre=month+"-";
+  TICKS.forEach(t=>{if(t.month===month&&(!kpi||t.kpi===kpi)&&isDoneTick(t))ids.add(t.rosterId)});
+  return ids.size;
+}
+function kpiNames(month){const s=[];monthRows(month,"").forEach(r=>{if(!s.includes(r.kpi))s.push(r.kpi)});
+  Object.keys(settings.goals).forEach(k=>{if(!s.includes(k))s.push(k)});return s}
+const RESULT_META={ // §6 结果枚举（全系统最重要，不可改）
+  "":{label:"做成了",cls:"b-done"},"done":{label:"做成了",cls:"b-done"},
+  agree:{label:"答应了",cls:"b-agree"},refused:{label:"明确不做",cls:"b-refused"},
+  unreachable:{label:"联系不上",cls:"b-grey"},offline:{label:"已下架",cls:"b-grey"}};
+const RESULT_ORDER=["agree","refused","unreachable","offline"];
+const LEAVES_LIST={refused:true,offline:true}; // 记了就离开今日待做
 </script>
+<script>
+/* ================= 示例数据（§13：必须一键可清） ================= */
+function buildSample(){
+  const month=curMonth(),t=todayStr();
+  const y=new Date();y.setDate(y.getDate()-1);const ystr=dstr(y);
+  const rows=[],ticks=[];
+  const mk=(kpi,hostId,hostName,pid,pname,bd,city,status,judgeName,ruleLabel,action,cells,dropped)=>{ 
+    const r={id:rosterIdOf(kpi,hostId,hostName,pid,pname,month),month,kpi,hostId,hostName,productId:pid,productName:pname,
+      bd,city,status,done:false,judgeName,ruleLabel,action:action||"",extra:{},cells,firstSeen:t,lastSeen:t,sample:true};
+    if(dropped){r.dropped=true;r.dropDate=ystr}
+    r.done=rowDone(r); rows.push(r); return r;
+  };
+  const A="新签有效特色房源",B="会员报名",C="连住达标";
+  const jA="建议价是否达标 + 基础信息6项分", actA={col:"建议价",op:"minus",value:0.5};
+  const cA=(pid,hid,hn,price,ok,score,visit,nights)=>({"房源ID":pid,"房东ID":hid,"房东昵称":hn,"城市":"南宁","BD MIS":"zhangshiyuan","建议价":price,"建议价是否达标":ok,"基础信息6项分":score,"是否拜访":visit,"近30天间夜":nights});
+  mk(A,"H1001","王姐","P01","江景大床房 · 青秀","zhangshiyuan","南宁","是 / 16",jA,"新签有效","",cA("P01","H1001","王姐",6.5,"是",16,"是",12));
+  mk(A,"H1001","王姐","P02","老友粉主题房","zhangshiyuan","南宁","是 / 11",jA,"新签有效",computeAction(cA("P02","H1001","王姐",8,"是",11,"否",5),actA),cA("P02","H1001","王姐",8,"是",11,"否",5));
+  mk(A,"H1001","王姐","P03","阳台双床房","zhangshiyuan","南宁","否 / 15",jA,"新签有效",computeAction(cA("P03","H1001","王姐",9,"否",15,"是",8),actA),cA("P03","H1001","王姐",9,"否",15,"是",8));
+  mk(A,"H1002","李哥","P04","民族大道 loft","zhangshiyuan","南宁","是 / 13",jA,"新签有效","",cA("P04","H1002","李哥",7,"是",13,"否",3));
+  mk(A,"H1002","李哥","P05","庭院小筑","zhangshiyuan","南宁","否 / 9",jA,"新签有效",computeAction(cA("P05","H1002","李哥",8.5,"否",9,"否",1),actA),cA("P05","H1002","李哥",8.5,"否",9,"否",1));
+  mk(A,"H1003","阿May","P06","万象城景观房","zhangshiyuan","南宁","是 / 18",jA,"新签有效","",cA("P06","H1003","阿May",7.5,"是",18,"是",20));
+  mk(A,"H1004","陈叔","P07","邕江边民宿","zhangshiyuan","南宁","是 / 14",jA,"新签有效","",cA("P07","H1004","陈叔",6,"是",14,"是",6),true);
+  mk(A,"H1004","陈叔","P08","陈叔的茶室房","zhangshiyuan","南宁","否 / 12",jA,"新签有效",computeAction(cA("P08","H1004","陈叔",8,"否",12,"否",2),actA),cA("P08","H1004","陈叔",8,"否",12,"否",2));
+  mk(A,"H1005","小林","P09","大学城小屋","zhangshiyuan","南宁","是 / 10",jA,"新签有效",computeAction(cA("P09","H1005","小林",7,"是",10,"否",4),actA),cA("P09","H1005","小林",7,"是",10,"否",4));
+  const jB="是否报名";
+  const cB=(pid,hid,hn,st)=>({"房源ID":pid,"房东ID":hid,"房东昵称":hn,"城市":"南宁","BD MIS":"zhangshiyuan","是否报名":st,"报名门槛":"免费报名"});
+  mk(B,"H2001","周姐","P11","青山小院","zhangshiyuan","南宁","已报名",jB,"会员报名","",cB("P11","H2001","周姐","已报名"));
+  mk(B,"H2001","周姐","P12","周姐的阁楼","zhangshiyuan","南宁","未报名",jB,"会员报名","",cB("P12","H2001","周姐","未报名"));
+  mk(B,"H2002","老莫","P13","莫家大院","zhangshiyuan","南宁","未报名",jB,"会员报名","",cB("P13","H2002","老莫","未报名"));
+  mk(B,"H2003","婷婷","P14","河畔小筑","zhangshiyuan","南宁","已报名",jB,"会员报名","",cB("P14","H2003","婷婷","已报名"));
+  mk(B,"H2004","阿强","P15","强哥公寓","zhangshiyuan","南宁","未报名",jB,"会员报名","",cB("P15","H2004","阿强","未报名"));
+  const jC="连住2天折深是否达标";
+  const cC=(pid,hid,hn,st,depth)=>({"房源ID":pid,"房东ID":hid,"房东昵称":hn,"城市":"南宁","BD MIS":"zhangshiyuan","连住2天折深是否达标":st,"当前折深":depth});
+  mk(C,"H1001","王姐","P01","江景大床房 · 青秀","zhangshiyuan","南宁","达标",jC,"连住","",cC("P01","H1001","王姐","达标","8.5折"));
+  mk(C,"H1002","李哥","P04","民族大道 loft","zhangshiyuan","南宁","未达标",jC,"连住","连住折深 9.5折 → 8.5折",cC("P04","H1002","李哥","未达标","9.5折"));
+  mk(C,"H1003","阿May","P06","万象城景观房","zhangshiyuan","南宁","达标",jC,"连住","",cC("P06","H1003","阿May","达标","8折"));
+  mk(C,"H3001","韦姐","P16","韦姐的院子","zhangshiyuan","南宁","未达标",jC,"连住","连住折深 9折 → 8.5折",cC("P16","H3001","韦姐","未达标","9折"));
+  const byPid={};rows.forEach(r=>byPid[r.productId+"|"+r.kpi]=r);
+  const tk=(r,date,result,note)=>{if(!r)return;ticks.push({id:r.id+"@@"+date,rosterId:r.id,kpi:r.kpi,date,month,at:new Date(date+"T10:00:00").getTime(),source:"manual",result:result||"",note:note||"",sample:true})};
+  tk(byPid["P02|"+A],ystr,""); tk(byPid["P04|"+A],ystr,"");       // 昨天做成 2 条
+  tk(byPid["P01|"+A],t,"");                                        // 今天做成 1 条
+  tk(byPid["P03|"+A],t,"agree","说下周再看");                        // 今天答应了
+  tk(byPid["P05|"+A],t,"unreachable","");                           // 今天联系不上
+  tk(byPid["P13|"+B],ystr,"agree","");                              // 昨天答应了（今天优先）
+  return{rows,ticks};
+}
+async function loadSample(){
+  if(ROSTER.length){toast("已经有名单了，先在「数据」页清空再看示例");return}
+  const{rows,ticks}=buildSample();
+  await DB.putMany("roster",rows); await DB.putMany("ticks",ticks);
+  settings.sample=true; saveSettings(); await reloadData(); renderAll();
+  toast("示例数据已载入（在「数据」页可一键清除）");
+}
+async function clearAllData(silent){
+  await DB.clear("roster"); await DB.clear("ticks");
+  settings.sample=false; saveSettings(); changesLog=[]; LS.set("kpi.changes.v1",changesLog);
+  await reloadData();
+  if(!silent)toast("已清空全部名单与勾选记录");
+}
+
+/* ================= 全局界面状态 ================= */
+const UI={filter:"all",kw:"",bd:"",expanded:new Set(),resOpen:null,noteEdit:null,focusRow:null,changeFilter:null,crossBy:"host",footHintClosed:false};
+function paceFor(kpi,month){
+  month=month||curMonth();
+  const goal=settings.goals[kpi];
+  const hasGoal=goal!==undefined&&goal!==null&&goal!=="";
+  const rows=liveRows(month,kpi).length;
+  const p=paceOf(month,todayStr(),hasGoal?Number(goal):null,doneCountFor(month,kpi),rows);
+  return{pace:p,hasGoal,rows};
+}
+function monthDoneIds(month,date){const s=new Set();TICKS.forEach(t=>{if(t.month===month&&(!date||t.date===date)&&isDoneTick(t))s.add(t.rosterId)});return s}
+
+/* ================= 顶层渲染 ================= */
+function renderAll(){renderChrome();renderStrip();renderKpiStrip();renderTodayFirst();renderView()}
+function renderChrome(){
+  const month=curMonth(),cal=monthCal(month);
+  $("#sbMonth").textContent=month.replace("-"," 年 ")+" 月";
+  const dow="日一二三四五六"[new Date().getDay()];
+  $("#hdCtx").textContent="今天 "+todayStr()+"（周"+dow+"）· 本月第 "+cal.elapsed+" 个工作日 / 共 "+cal.workdays+" 个"+(cal.hasHolidayData?"":"（该年节假日数据未录入，按周一~周五算）");
+  // 考核项列表
+  const names=kpiNames(month);let html="";
+  const allCt=liveRows(month,"").length;
+  html+='<div class="kpi-item'+(settings.kpi===""?" sel":"")+'" data-kpi=""><span class="nm">全部考核项</span><span class="ct num">'+allCt+'</span></div>';
+  names.forEach(k=>{
+    html+='<div class="kpi-item'+(settings.kpi===k?" sel":"")+'" data-kpi="'+esc(k)+'"><span class="nm">'+esc(k)+'</span><span class="ct num">'+liveRows(month,k).length+'</span><span class="plus" data-append="'+esc(k)+'" title="只给这一项加名单（追加导入）">＋</span></div>';
+  });
+  $("#kpiList").innerHTML=html;
+  $$("#kpiList .kpi-item").forEach(el=>el.addEventListener("click",e=>{
+    const ap=e.target.closest("[data-append]");
+    if(ap){e.stopPropagation();startImport(ap.dataset.append);return}
+    settings.kpi=el.dataset.kpi; saveSettings(); UI.changeFilter=null; renderAll();
+  }));
+  $$("#navList .nav-item").forEach(el=>el.classList.toggle("sel",el.dataset.view===settings.view));
+  // 今日进度（侧栏）
+  const t=todayStr(),doneIds=monthDoneIds(month,t);
+  $("#todayDone").textContent=doneIds.size;
+  $("#todayTotal").textContent=allCt;
+  $("#todayBar").style.width=(allCt?Math.min(100,doneIds.size/allCt*100):0)+"%";
+  const dist={};TICKS.forEach(x=>{if(x.date===t){const k=x.result||"done";dist[k]=(dist[k]||0)+1}});
+  let dh="";Object.keys(RESULT_META).forEach(k=>{if(dist[k])dh+='<span class="badge '+RESULT_META[k].cls+'">'+RESULT_META[k].label+" "+dist[k]+"</span>"});
+  $("#todayDist").innerHTML=dh||'<span style="font-size:11px;color:var(--tx5)">今天还没记结果</span>';
+  const yd=new Date();yd.setDate(yd.getDate()-1);const yDone=monthDoneIds(month,dstr(yd));
+  let won=0,lost=0;doneIds.forEach(id=>{if(!yDone.has(id))won++});yDone.forEach(id=>{if(!doneIds.has(id))lost++});
+  $("#todayCmp").textContent=yDone.size?("比 "+dstr(yd).slice(5)+" 新做 +"+won+"，没续上 −"+lost):"昨天还没有做成记录";
+}
+function renderStrip(){
+  const month=curMonth(),caps=[];const muted=settings.paceMuteDate===todayStr();
+  // 1) 落后节奏
+  if(!muted){
+    const behind=kpiNames(month).map(k=>({k,...paceFor(k,month)})).filter(x=>x.hasGoal&&x.pace.status==="behind");
+    if(behind.length){
+      const worst=behind.slice().sort((a,b)=>a.pace.gap-b.pace.gap)[0];
+      caps.push('<span class="capsule warn"><b>'+behind.length+' 个考核项落后节奏</b><span>'+esc(worst.k)+" 差 "+fmtN(Math.abs(worst.pace.gap))+"，剩 "+worst.pace.cal.left+" 个工作日每天要打 "+fmtN(worst.pace.dailyNeed)+'</span><span class="lk" data-act="goPace">看差多少</span></span>');
+    }
+  }
+  // 2) 换表记录
+  if(changesLog.length){
+    const c=changesLog[0];const tot=(c.added||0)+(c.dropped||0)+(c.flipped||0)+(c.renamed||0);
+    if(tot>0)caps.push('<span class="capsule"><span>'+esc(c.date.slice(5))+' 换表变了 <b>'+tot+'</b> 处</span><span class="lk" data-act="chgOnly">只看这几条</span></span>');
+  }
+  // 3) 示例数据
+  if(settings.sample)caps.push('<span class="capsule"><span>当前是<b>示例数据</b></span><span class="lk" data-act="clearSample">清除</span></span>');
+  // 4) 优先房东
+  const tf=todayFirstList();
+  if(tf.length)caps.push('<span class="capsule"><span>优先 <b>'+tf.length+'</b> 个房东</span><span class="lk" data-act="firstHost">看第一个</span></span>');
+  // 5) 新手提示
+  if(!LS.get("kpi.onboard.v1",""))caps.push('<span class="capsule"><span>点一行就勾上 · 打完电话记结果</span><span class="lk" data-act="guide">完整教程</span><span class="x" data-act="closeOnboard">✕</span></span>');
+  $("#strip").innerHTML=caps.slice(0,4).join("");
+  $$("#strip [data-act]").forEach(el=>el.addEventListener("click",()=>{
+    const a=el.dataset.act;
+    if(a==="goPace"){settings.view="pace";saveSettings();renderAll()}
+    if(a==="guide")openMask("guideMask");
+    if(a==="closeOnboard"){LS.set("kpi.onboard.v1","1");renderStrip()}
+    if(a==="clearSample")askConfirm("清除示例数据","会删除示例的名单与勾选记录。","清除",async()=>{await clearAllData();renderAll()});
+    if(a==="chgOnly"){const c=changesLog[0];if(c){UI.changeFilter=new Set(c.ids||[]);settings.view="list";settings.kpi="";saveSettings();renderAll()}}
+    if(a==="firstHost"){settings.view="list";saveSettings();renderAll();setTimeout(()=>focusHost(tf[0]),60)}
+  }));
+}
+function renderKpiStrip(){
+  const month=curMonth(),names=kpiNames(month);
+  if(!names.length){$("#kpiStrip").innerHTML="";return}
+  $("#kpiStrip").innerHTML=names.map(k=>{
+    const{pace:p,hasGoal,rows}=paceFor(k,month);
+    const[bt,bc]=hasGoal?[paceBadgeText(p),PACE_BADGE[p.status][1]]:["未设目标","b-plain"];
+    const pct=p.target>0?Math.min(100,p.done/p.target*100):0;
+    const tickL=p.target>0?Math.min(100,p.expected/p.target*100):0;
+    const left=hasGoal?("应达 "+fmtN(p.expected)):("名单 "+rows+" 条");
+    const right=!hasGoal?"未填目标":(p.remain<=0?"收工":("日需 "+fmtN(p.dailyNeed)));
+    return '<div class="kcard'+(settings.kpi===k?" sel":"")+'" data-kpi="'+esc(k)+'">'
+      +'<div class="nm">'+esc(k)+'</div><span class="badge '+bc+'">'+esc(bt)+'</span>'
+      +'<div class="row"><span class="done num">'+p.done+'</span><span class="tgt num">/ '+p.target+'</span></div>'
+      +'<div class="bar"><i style="width:'+pct+'%"></i><span class="tick" style="left:'+tickL+'%"></span></div>'
+      +'<div class="ft"><span>'+left+'</span><span class="r">'+right+'</span></div></div>';
+  }).join("");
+  $$("#kpiStrip .kcard").forEach(el=>el.addEventListener("click",()=>{settings.kpi=el.dataset.kpi;settings.view="list";saveSettings();UI.changeFilter=null;renderAll()}));
+}
+/* 今天先打这 N 个：排序规则（界面上有标注，可自核）——
+   昨天答应了的先打 → 之前联系不上的再试 → 还没动过的；
+   数量取各考核项「日需」最大值（3~12 之间），按房东聚合。 */
+function todayFirstList(){
+  const month=curMonth(),t=todayStr();
+  const yd=new Date();yd.setDate(yd.getDate()-1);const ystr=dstr(yd);
+  const scope=settings.kpi?[settings.kpi]:kpiNames(month);
+  let need=8;scope.forEach(k=>{const{pace:p,hasGoal}=paceFor(k,month);if(hasGoal)need=Math.max(need,Math.ceil(p.dailyNeed))});
+  need=Math.max(3,Math.min(12,need));
+  const byHost=new Map();
+  liveRows(month,"").forEach(r=>{
+    if(settings.kpi&&r.kpi!==settings.kpi)return;
+    const tkT=tickOf(r.id,t);
+    if(tkT&&(isDoneTick(tkT)||LEAVES_LIST[tkT.result]))return; // 今天已了结
+    let score=0,why="";
+    const tkY=tickOf(r.id,ystr);
+    if(tkY&&tkY.result==="agree"){score=3;why="昨天答应了"}
+    else{
+      const past=TICKS.find(x=>x.rosterId===r.id&&x.date<t&&x.result==="unreachable");
+      if(past){score=2;why="之前联系不上"}
+      else if(!TICKS.some(x=>x.rosterId===r.id)){score=1;why="还没打过"}
+      else{score=1;why="继续跟进"}
+    }
+    const key=r.hostId||r.hostName;
+    const cur=byHost.get(key);
+    if(!cur||score>cur.score)byHost.set(key,{hostId:r.hostId,hostName:r.hostName,kpi:r.kpi,score,why,rowId:r.id});
+  });
+  return[...byHost.values()].sort((a,b)=>b.score-a.score).slice(0,need);
+}
+function renderTodayFirst(){
+  const box=$("#todayFirst");
+  if(settings.view!=="list"||!ROSTER.length){box.style.display="none";box.innerHTML="";return}
+  const list=todayFirstList();
+  if(!list.length){box.style.display="none";box.innerHTML="";return}
+  box.style.display="block";
+  box.innerHTML='<div class="tf-card"><div class="h"><b>今天先打这 '+list.length+' 个</b><span class="rule">排序：昨天答应了的 → 之前联系不上的 → 还没打过的；数量按节奏「日需」推</span></div>'
+    +'<div class="tf-list">'+list.map((x,i)=>'<span class="tf-chip" data-i="'+i+'">'+(i+1)+'. '+esc(x.hostName||x.hostId)+' <span class="why">'+esc(x.why)+'</span></span>').join("")+'</div></div>';
+  $$("#todayFirst .tf-chip").forEach(ch=>ch.addEventListener("click",()=>focusHost(list[+ch.dataset.i])));
+}
+function focusHost(x){
+  if(!x)return;
+  settings.kpi=x.kpi;settings.view="list";saveSettings();
+  renderAll();
+  setTimeout(()=>{
+    UI.expanded.add((x.hostId||x.hostName)+"|"+x.kpi);renderView();
+    setTimeout(()=>{const el=document.querySelector('[data-rowid="'+CSS.escape(x.rowId)+'"]');if(el){el.scrollIntoView({block:"center"});el.classList.add("focus-flash");setTimeout(()=>el.classList.remove("focus-flash"),900)}},50);
+  },30);
+}
+</script>
+<script>
+/* ================= 名单视图 §5/§10 ================= */
+let rowNotes=LS.get("kpi.rownotes.v1",{});
+function effNote(row){const t=tickOf(row.id);return (t&&t.note)||rowNotes[row.id]||""}
+async function saveTick(t){await DB.putMany("ticks",[t]);const i=TICKS.findIndex(x=>x.id===t.id);if(i>=0)TICKS[i]=t;else TICKS.push(t);tickByKey.set(t.rosterId+"@@"+t.date,t)}
+async function removeTick(rowId,date){const t=tickOf(rowId,date);if(!t)return;await DB.delMany("ticks",[t.id]);TICKS=TICKS.filter(x=>x.id!==t.id);tickByKey.delete(rowId+"@@"+date)}
+function newTick(row,result,note){return{id:row.id+"@@"+todayStr(),rosterId:row.id,kpi:row.kpi,date:todayStr(),month:row.month,at:Date.now(),source:"manual",result:result||"",note:note||""}}
+async function toggleDone(row){
+  const t=tickOf(row.id);
+  if(t&&isDoneTick(t)){await removeTick(row.id,todayStr())}
+  else if(t){t.result="";await saveTick(t)}
+  else{const nt=newTick(row,"",rowNotes[row.id]||"");await saveTick(nt)}
+  renderAll();
+}
+async function setResult(row,result){
+  const t=tickOf(row.id);
+  if(t){t.result=result;await saveTick(t)}else{await saveTick(newTick(row,result,rowNotes[row.id]||""))}
+  UI.resOpen=null;renderAll();
+}
+async function clearTick(row){await removeTick(row.id,todayStr());UI.resOpen=null;renderAll()}
+async function setNote(row,note){
+  const t=tickOf(row.id);
+  if(t){t.note=note;await saveTick(t)}
+  rowNotes[row.id]=note;LS.set("kpi.rownotes.v1",rowNotes);
+  UI.noteEdit=null;renderAll();
+}
+function modeKey(){return settings.kpi||"__all__"}
+function curMode(){return settings.modes[modeKey()]||"group"}
+function scopeRows(forTable){
+  const month=curMonth();let rows=monthRows(month,settings.kpi);
+  if(UI.changeFilter)rows=rows.filter(r=>UI.changeFilter.has(r.id));
+  if(UI.bd)rows=rows.filter(r=>(r.bd||"")===UI.bd);
+  if(UI.kw){const kw=UI.kw.toLowerCase();rows=rows.filter(r=>[r.hostName,r.hostId,r.productName,r.productId,r.city,r.bd].some(v=>String(v||"").toLowerCase().includes(kw)))}
+  if(forTable&&UI.filter!=="all"){
+    rows=rows.filter(r=>{const t=tickOf(r.id);const done=isDoneTick(t);const leaves=t&&LEAVES_LIST[t.result];
+      return UI.filter==="done"?done:(!done&&!leaves)});
+  }
+  return rows;
+}
+function setScrollFlex(on){const sc=$("#scroll");sc.style.display=on?"flex":"";sc.style.flexDirection=on?"column":"";const vr=$("#viewRoot");vr.style.flex=on?"1":"";vr.style.minHeight=on?"0":"";vr.style.display=on?"flex":"";vr.style.flexDirection=on?"column":""}
+function renderView(){
+  $$("#navList .nav-item").forEach(el=>el.classList.toggle("sel",el.dataset.view===settings.view));
+  if(settings.view==="list"){setScrollFlex(true);renderList()}
+  else{setScrollFlex(false);$("#todayFirst").style.display="none";
+    if(settings.view==="pace")renderPace();else if(settings.view==="situation")renderSituation();else renderData()}
+}
+function renderList(){
+  const vr=$("#viewRoot");
+  if(!ROSTER.length){vr.innerHTML=emptyStateHTML();bindEmptyState();return}
+  const month=curMonth();
+  const bds=[...new Set(monthRows(month,settings.kpi).map(r=>r.bd||"").filter(Boolean))];
+  const mode=curMode();
+  vr.innerHTML='<div class="card tcard">'
+    +'<div class="tbar">'
+    +'<span class="seg2" id="modeSeg"><button data-m="group" class="'+(mode==="group"?"sel":"")+'">按房东</button><button data-m="cross" class="'+(mode==="cross"?"sel":"")+'">对比表</button><button data-m="sheet" class="'+(mode==="sheet"?"sel":"")+'">明细表</button></span>'
+    +'<span class="seg" id="fltSeg"><button data-f="all" class="'+(UI.filter==="all"?"sel":"")+'">全部</button><button data-f="todo" class="'+(UI.filter==="todo"?"sel":"")+'">未做</button><button data-f="done" class="'+(UI.filter==="done"?"sel":"")+'">已做</button></span>'
+    +'<span class="search">⌕<input id="kwIn" placeholder="搜房东 / 房源 / 城市 / BD" value="'+esc(UI.kw)+'"></span>'
+    +(bds.length>1?'<select class="sel-in" id="bdSel"><option value="">全部 BD（'+bds.length+'）</option>'+bds.map(b=>'<option value="'+esc(b)+'"'+(UI.bd===b?" selected":"")+'>'+esc(b)+'</option>').join("")+'</select>':"")
+    +'<span style="flex:1"></span>'
+    +(mode==="cross"?'<span class="seg2" id="crossSeg"><button data-c="host" class="'+(UI.crossBy==="host"?"sel":"")+'">按房东</button><button data-c="bd" class="'+(UI.crossBy==="bd"?"sel":"")+'">按 BD</button></span>':"")
+    +'<button class="btn sm" id="btnJudge" '+(settings.kpi?"":"disabled title='先选一个考核项'")+'">判定口径</button>'
+    +'<button class="btn sm" id="btnAddHost">加房东</button>'
+    +'<button class="btn sm" id="btnExport">导出 CSV</button>'
+    +'<button class="btn sm" id="btnCopyIds">复制本页 ID</button>'
+    +'<span style="position:relative"><button class="btn sm" id="btnMore">更多 ▾</button>'
+    +'<span id="moreMenu" class="hide" style="position:absolute;right:0;top:32px;background:var(--card);border:1px solid var(--bd);border-radius:10px;box-shadow:var(--shadow-pop);padding:5px;z-index:40;min-width:150px">'
+    +'<button class="mini-btn" style="display:flex;width:100%" data-mm="tickAll">勾选未做（本页）</button>'
+    +'<button class="mini-btn" style="display:flex;width:100%" data-mm="untickAll">取消全选（本页）</button>'
+    +'<button class="mini-btn" style="display:flex;width:100%" data-mm="nicks">昵称本</button>'
+    +'</span></span>'
+    +'</div>'
+    +(UI.changeFilter?'<div style="padding:7px 12px;border-bottom:1px solid var(--bd3);font-size:12px;background:var(--warn-bg);color:var(--warn-tx)">只看换表变化的 '+UI.changeFilter.size+' 条 <span style="text-decoration:underline;cursor:pointer" id="chgClear">清除</span></div>':"")
+    +'<div class="tscroll" id="tableWrap"></div>'
+    +(mode==="group"&&!UI.footHintClosed?'<div class="tfoot"><span>点一行就勾上 · 打完电话记结果</span><span class="x" id="footX">✕</span></div>':"")
+    +'</div>';
+  // 绑定工具条
+  $$("#modeSeg button").forEach(b=>b.addEventListener("click",()=>{settings.modes[modeKey()]=b.dataset.m;saveSettings();renderList()}));
+  $$("#fltSeg button").forEach(b=>b.addEventListener("click",()=>{UI.filter=b.dataset.f;renderList()}));
+  const kwIn=$("#kwIn");let kwTimer=null;
+  kwIn.addEventListener("input",()=>{clearTimeout(kwTimer);kwTimer=setTimeout(()=>{UI.kw=kwIn.value.trim();renderTable()},180)});
+  const bdSel=$("#bdSel");if(bdSel)bdSel.addEventListener("change",()=>{UI.bd=bdSel.value;renderTable()});
+  $$("#crossSeg button").forEach(b=>b.addEventListener("click",()=>{UI.crossBy=b.dataset.c;renderList()}));
+  const cc=$("#chgClear");if(cc)cc.addEventListener("click",()=>{UI.changeFilter=null;renderAll()});
+  const fx=$("#footX");if(fx)fx.addEventListener("click",()=>{UI.footHintClosed=true;renderList()});
+  $("#btnJudge").addEventListener("click",openJudge);
+  $("#btnAddHost").addEventListener("click",()=>{if(!settings.kpi){toast("先在左侧选一个考核项，再加房东");return}$("#hostSub").textContent="加到「"+settings.kpi+"」· "+curMonth();openMask("hostMask")});
+  $("#btnExport").addEventListener("click",exportCSV);
+  $("#btnCopyIds").addEventListener("click",()=>{const ids=[...new Set(scopeRows(true).map(r=>r.productId||r.hostId).filter(Boolean))];if(!ids.length){toast("本页没有可复制的 ID");return}copyText(ids.join("\n"),"已复制 "+ids.length+" 个 ID")});
+  const mm=$("#moreMenu");
+  $("#btnMore").addEventListener("click",e=>{e.stopPropagation();mm.classList.toggle("hide")});
+  document.addEventListener("click",()=>mm.classList.add("hide"),{once:true});
+  $$("#moreMenu [data-mm]").forEach(b=>b.addEventListener("click",async()=>{
+    mm.classList.add("hide");
+    if(b.dataset.mm==="nicks"){openNick();return}
+    const rows=scopeRows(true).filter(r=>!r.dropped);
+    if(b.dataset.mm==="tickAll"){const news=rows.filter(r=>{const t=tickOf(r.id);return !isDoneTick(t)&&!(t&&LEAVES_LIST[t.result])}).map(r=>{const t=tickOf(r.id);if(t){t.result="";return t}return newTick(r,"",rowNotes[r.id]||"")});
+      if(news.length){await DB.putMany("ticks",news);await reloadData()}toast("已勾选 "+news.length+" 条");renderAll()}
+    if(b.dataset.mm==="untickAll"){const ids=rows.map(r=>r.id);const dels=TICKS.filter(t=>t.date===todayStr()&&ids.includes(t.rosterId)).map(t=>t.id);
+      if(dels.length){await DB.delMany("ticks",dels);await reloadData()}toast("已取消 "+dels.length+" 条勾选");renderAll()}
+  }));
+  renderTable();
+}
+function emptyLineText(){
+  if(UI.bd)return UI.bd+" 名下没有名单";
+  if(UI.kw||UI.filter!=="all"||UI.changeFilter)return"这个筛选下没有数据";
+  return"没有符合条件的数据";
+}
+function renderTable(){
+  const wrap=$("#tableWrap");if(!wrap)return;
+  const mode=curMode();
+  if(mode==="group")wrap.innerHTML=hostTableHTML();
+  else if(mode==="sheet")wrap.innerHTML=sheetTableHTML();
+  else wrap.innerHTML=crossTableHTML();
+  bindTable(wrap);
+  if(UI.focusRow){
+    const el=wrap.querySelector('[data-rowid="'+CSS.escape(UI.focusRow)+'"]');
+    if(el){el.scrollIntoView({block:"center"});el.classList.add("focus-flash");setTimeout(()=>el.classList.remove("focus-flash"),700)}
+    UI.focusRow=null;
+  }
+}
+/* ---------- 按房东表 §10.1 ---------- */
+function hostGroups(rows){
+  const groups=new Map();
+  rows.forEach(r=>{const key=(r.hostId||r.hostName)+"|"+r.kpi;
+    if(!groups.has(key))groups.set(key,{key,hostId:r.hostId,hostName:r.hostName,city:r.city,bd:r.bd,kpi:r.kpi,rows:[]});
+    groups.get(key).rows.push(r)});
+  return[...groups.values()];
+}
+function cbHTML(state,rowId,hostKey){
+  const inner=state==="on"?"✓":"";
+  return '<span class="cb '+state+'" data-cb="'+(rowId||"")+'" data-hostcb="'+(hostKey||"")+'">'+inner+'</span>';
+}
+function hostTableHTML(){
+  const rows=scopeRows(true);
+  if(!rows.length)return '<div class="empty-line">'+esc(emptyLineText())+'</div>';
+  const groups=hostGroups(rows);
+  const showKpi=!settings.kpi;
+  let html='<table><thead><tr><th style="width:44px"></th><th>房东</th><th style="width:150px">房源进度</th><th style="width:32px"></th></tr></thead><tbody>';
+  let lastKpi=null;
+  groups.forEach(g=>{
+    if(showKpi&&g.kpi!==lastKpi){lastKpi=g.kpi;html+='<tr class="grp-row"><td colspan="4">'+esc(g.kpi)+'</td></tr>'}
+    const live=g.rows.filter(r=>!r.dropped);
+    const doneN=live.filter(r=>isDoneTick(tickOf(r.id))).length;
+    const state=live.length&&doneN===live.length?"on":(doneN>0?"half":"");
+    const exp=UI.expanded.has(g.key);
+    html+='<tr class="host-row" data-host="'+esc(g.key)+'"><td>'+cbHTML(state,"",g.key)+'</td>'
+      +'<td><span class="host-nm">'+esc(g.hostName||g.hostId)+'</span>'
+      +'<span class="host-sub"> · '+esc(g.city||"")+(g.bd?" · "+esc(g.bd):"")+' · <span class="cp" data-copy="'+esc(g.hostId||"")+'" title="点击复制房东 ID">'+esc(g.hostId||"")+'</span></span>'
+      +'<div style="margin-top:3px"><span style="font-size:11px;color:var(--tx3)">已做 '+doneN+'/'+live.length+'</span> <span class="mini-bar"><i style="width:'+(live.length?doneN/live.length*100:0)+'%"></i></span>'
+      +(live.length&&doneN===live.length?' <span class="badge b-ok">完成</span>':"")+'</div></td>'
+      +'<td class="num" style="color:var(--tx3)">'+doneN+'/'+live.length+'</td>'
+      +'<td style="color:var(--tx5)">'+(exp?"▾":"▸")+'</td></tr>';
+    if(exp)g.rows.forEach(r=>{html+=prodRowHTML(r)});
+  });
+  html+='</tbody></table>';
+  return html;
+}
+function prodRowHTML(r){
+  const t=tickOf(r.id);const done=isDoneTick(t);
+  const res=t&&RESULT_ORDER.includes(t.result)?t.result:null;
+  const note=effNote(r);
+  let acts="";
+  if(UI.resOpen===r.id){
+    acts='<span class="res-group">'+RESULT_ORDER.map(k=>'<button data-res="'+k+'" data-rid="'+esc(r.id)+'">'+RESULT_META[k].label+'</button>').join("")+'<button data-resx="1" data-rid="'+esc(r.id)+'">✕</button></span>';
+  }else if(res){
+    acts='<span class="badge '+RESULT_META[res].cls+'" style="cursor:pointer;height:22px" data-resopen="'+esc(r.id)+'" title="点开改结果">'+RESULT_META[res].label+'</span> <span class="mini-btn ghost" data-clear="'+esc(r.id)+'">✕</span>';
+  }else{
+    acts='<button class="mini-btn ghost" data-resopen="'+esc(r.id)+'">记结果</button>';
+  }
+  if(UI.noteEdit===r.id){
+    acts+=' <input class="note-in" data-notein="'+esc(r.id)+'" placeholder="写一句备注，回车保存" value="'+esc(note)+'">';
+  }else if(note){
+    acts+=' <span class="note-txt" data-note="'+esc(r.id)+'" title="'+esc(note)+'">'+esc(note)+'</span>';
+  }else{
+    acts+=' <button class="mini-btn ghost" data-note="'+esc(r.id)+'">备注</button>';
+  }
+  acts+=' <button class="mini-btn ghost" data-advice="'+esc(r.id)+'">建议</button>';
+  const adv=UI.adviceFor===r.id?'<tr class="prod-row"><td></td><td colspan="3"><div class="advice-box" id="advBox">'+(adviceCache[r.id]?esc(adviceCache[r.id]):'<span class="skel">正在想这条怎么谈…</span>')+'</div></td></tr>':"";
+  return '<tr class="prod-row'+(r.dropped?" dropped":"")+'" data-rowid="'+esc(r.id)+'"><td style="padding-left:16px">'+cbHTML(done?"on":"",r.id,"")+'</td>'
+    +'<td colspan="3"><span class="vline"></span> <span class="prod-nm">'+esc(r.productName||"")+'</span> <span class="prod-id num">'+esc(r.productId||"")+'</span>'
+    +' <span class="cp prod-id" data-copy="'+esc(r.productId||"")+'" title="点击复制房源 ID" style="cursor:pointer">⧉</span>'
+    +(r.status?' <span class="badge '+(rowDone(r)?"b-status-ok":"b-status-no")+'" title="'+esc(r.judgeName||"")+":"+esc(r.status)+'">'+esc(r.status)+'</span>':"")
+    +(r.action&&!rowDone(r)?' <span class="badge b-action" title="'+esc(r.action)+'">'+esc(r.action)+'</span>':"")
+    +(r.dropped?' <span class="badge b-grey">已掉出</span>':"")
+    +' <span class="row-acts">'+acts+'</span></td></tr>'+adv;
+}
+function bindTable(wrap){
+  wrap.querySelectorAll("[data-copy]").forEach(el=>el.addEventListener("click",e=>{e.stopPropagation();if(el.dataset.copy)copyText(el.dataset.copy)}));
+  wrap.querySelectorAll("[data-hostcb]").forEach(el=>{if(!el.dataset.hostcb)return;el.addEventListener("click",async e=>{e.stopPropagation();await toggleHost(el.dataset.hostcb)})});
+  wrap.querySelectorAll("[data-cb]").forEach(el=>{if(!el.dataset.cb)return;el.addEventListener("click",e=>{e.stopPropagation();const r=ROSTER.find(x=>x.id===el.dataset.cb);if(r)toggleDone(r)})});
+  wrap.querySelectorAll("tr.host-row").forEach(tr=>tr.addEventListener("click",()=>{const k=tr.dataset.host;UI.expanded.has(k)?UI.expanded.delete(k):UI.expanded.add(k);renderTable()}));
+  wrap.querySelectorAll("tr.prod-row[data-rowid]").forEach(tr=>tr.addEventListener("click",e=>{
+    if(e.target.closest("button,input,.cb,.note-txt,[data-copy],select"))return;
+    const r=ROSTER.find(x=>x.id===tr.dataset.rowid);if(r&&!r.dropped)toggleDone(r);
+  }));
+  wrap.querySelectorAll("[data-resopen]").forEach(el=>el.addEventListener("click",e=>{e.stopPropagation();UI.resOpen=el.dataset.resopen;renderTable()}));
+  wrap.querySelectorAll("[data-res]").forEach(el=>el.addEventListener("click",e=>{e.stopPropagation();const r=ROSTER.find(x=>x.id===el.dataset.rid);if(r)setResult(r,el.dataset.res)}));
+  wrap.querySelectorAll("[data-resx]").forEach(el=>el.addEventListener("click",e=>{e.stopPropagation();UI.resOpen=null;renderTable()}));
+  wrap.querySelectorAll("[data-clear]").forEach(el=>el.addEventListener("click",e=>{e.stopPropagation();const r=ROSTER.find(x=>x.id===el.dataset.clear);if(r)clearTick(r)}));
+  wrap.querySelectorAll("[data-note]").forEach(el=>el.addEventListener("click",e=>{e.stopPropagation();UI.noteEdit=el.dataset.note;renderTable();const inp=wrap.querySelector("[data-notein]");if(inp){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}}));
+  wrap.querySelectorAll("[data-notein]").forEach(inp=>{
+    inp.addEventListener("click",e=>e.stopPropagation());
+    inp.addEventListener("keydown",e=>{const r=ROSTER.find(x=>x.id===inp.dataset.notein);if(e.key==="Enter"&&r)setNote(r,inp.value.trim());if(e.key==="Escape"){UI.noteEdit=null;renderTable()}});
+  });
+  wrap.querySelectorAll("[data-advice]").forEach(el=>el.addEventListener("click",e=>{e.stopPropagation();const r=ROSTER.find(x=>x.id===el.dataset.advice);if(r)showAdvice(r)}));
+  wrap.querySelectorAll("[data-cell]").forEach(el=>el.addEventListener("click",()=>{
+    const[kpi,gv]=[el.dataset.kpi,el.dataset.gv];
+    settings.kpi=kpi;settings.modes[modeKey()]="group";saveSettings();
+    if(UI.crossBy==="bd"){UI.bd=gv==="—"?"":gv;UI.kw=""}else{UI.kw=gv;UI.bd=""}
+    renderAll();
+    const rows=liveRows(curMonth(),kpi).filter(r=>UI.crossBy==="bd"?(r.bd||"")===gv:((r.hostName||r.hostId)===gv));
+    if(rows.length){UI.expanded.add((rows[0].hostId||rows[0].hostName)+"|"+kpi);UI.focusRow=rows[0].id;renderTable()}
+    else toast("「"+kpi+"」里没有这一组的数据，已打开该项名单");
+  }));
+  wrap.querySelectorAll("[data-kh]").forEach(el=>el.addEventListener("click",()=>{settings.kpi=el.dataset.kh;settings.modes[modeKey()]="group";saveSettings();renderAll()}));
+}
+async function toggleHost(key){
+  const[kpart,kpi]=[key.slice(0,key.lastIndexOf("|")),key.slice(key.lastIndexOf("|")+1)];
+  const rows=monthRows(curMonth(),kpi).filter(r=>(r.hostId||r.hostName)===kpart&&!r.dropped);
+  const allDone=rows.length&&rows.every(r=>isDoneTick(tickOf(r.id)));
+  if(allDone){const dels=rows.map(r=>tickOf(r.id)).filter(Boolean).map(t=>t.id);await DB.delMany("ticks",dels)}
+  else{const news=rows.filter(r=>{const t=tickOf(r.id);return !(t&&LEAVES_LIST[t.result])}).map(r=>{const t=tickOf(r.id);if(t){t.result="";return t}return newTick(r,"",rowNotes[r.id]||"")});if(news.length)await DB.putMany("ticks",news)}
+  await reloadData();renderAll();
+}
+/* ---------- 明细表 §10.2 ---------- */
+function sheetTableHTML(){
+  const rows=scopeRows(true);
+  if(!rows.length)return '<div class="empty-line">'+esc(emptyLineText())+'</div>';
+  const cols=[];rows.forEach(r=>Object.keys(r.cells||{}).forEach(c=>{if(!cols.includes(c))cols.push(c)}));
+  const useCols=cols.slice(0,20);
+  const numeric={};useCols.forEach(c=>{const vs=rows.map(r=>cleanCell(r.cells[c])).filter(v=>v!=="");numeric[c]=vs.length>0&&vs.every(v=>cleanNum(v)!==null)});
+  let html='<table><thead><tr><th style="width:44px"></th>'+useCols.map(c=>'<th'+(numeric[c]?' style="text-align:right"':"")+'>'+esc(c)+'</th>').join("")+'</tr></thead><tbody>';
+  rows.forEach(r=>{const t=tickOf(r.id);
+    html+='<tr class="prod-row'+(r.dropped?" dropped":"")+'" data-rowid="'+esc(r.id)+'"><td>'+cbHTML(isDoneTick(t)?"on":"",r.id,"")+'</td>'
+      +useCols.map(c=>{const v=cleanCell(r.cells[c]);const long=v.length>46;
+        return '<td class="num" style="'+(numeric[c]?"text-align:right;":"")+'max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(v)+'">'+esc(long?v.slice(0,46)+"…":v)+'</td>'}).join("")+'</tr>'});
+  html+='</tbody></table>';
+  return html;
+}
+/* ---------- 对比表 §10.3 ---------- */
+function crossTableHTML(){
+  const month=curMonth();const kpis=kpiNames(month);
+  let rows=monthRows(month,"");
+  if(UI.changeFilter)rows=rows.filter(r=>UI.changeFilter.has(r.id));
+  if(UI.kw){const kw=UI.kw.toLowerCase();rows=rows.filter(r=>[r.hostName,r.hostId,r.productName,r.productId,r.city,r.bd].some(v=>String(v||"").toLowerCase().includes(kw)))}
+  if(!rows.length)return '<div class="empty-line">'+esc(emptyLineText())+'</div>';
+  const gname=r=>UI.crossBy==="bd"?(r.bd||"—"):(r.hostName||r.hostId);
+  const groups=[...new Set(rows.map(gname))];
+  const doneIds=monthDoneIds(month,null);
+  let html='<table class="cross"><thead><tr><th class="first">'+(UI.crossBy==="bd"?"BD":"房东")+'</th>'+kpis.map(k=>'<th class="kh" data-kh="'+esc(k)+'" title="点进这一项">'+esc(k)+'</th>').join("")+'</tr></thead><tbody>';
+  groups.forEach(g=>{
+    html+='<tr><td class="first">'+esc(g)+'</td>';
+    kpis.forEach(k=>{
+      const rs=rows.filter(r=>gname(r)===g&&r.kpi===k&&!r.dropped);
+      if(!rs.length){html+='<td class="cell c-0" data-cell="1" data-kpi="'+esc(k)+'" data-gv="'+esc(g)+'">—</td>';return}
+      const dn=rs.filter(r=>doneIds.has(r.id)).length;const ratio=dn/rs.length;
+      const cls=dn===0?"c-0":(ratio>=1?"c-f":(ratio>=0.5?"c-m":"c-l"));
+      html+='<td class="cell '+cls+'" data-cell="1" data-kpi="'+esc(k)+'" data-gv="'+esc(g)+'"><span class="num">'+dn+'/'+rs.length+'</span></td>';
+    });
+    html+='</tr>';
+  });
+  html+='</tbody></table><div style="padding:7px 12px;font-size:11px;color:var(--tx4)">格子 = 本月已做成 / 在册总数；点格子进对应名单。</div>';
+  return html;
+}
+/* ---------- 导出 CSV §13 ---------- */
+function exportCSV(){
+  const rows=scopeRows(false);
+  if(!rows.length){toast("当前视图没有可导出的数据");return}
+  const fixedNames=new Set(["房东ID","房东昵称","房源名","房源ID","城市","BD"]);
+  const extraCols=[];rows.forEach(r=>Object.keys(r.cells||{}).forEach(c=>{if(!extraCols.includes(c)&&!fixedNames.has(c))extraCols.push(c)}));
+  const head=["考核项","房东ID","房东昵称","房源名","房源ID","城市","BD","是否达标(表)","判定依据","状态原文","今日结果","备注",...extraCols];
+  const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+  const lines=[head.map(q).join(",")];
+  rows.forEach(r=>{const t=tickOf(r.id);const res=t?(RESULT_META[t.result||"done"].label):"";
+    lines.push([r.kpi,r.hostId,r.hostName,r.productName,r.productId,r.city,r.bd,rowDone(r)?"是":"否",r.judgeName||"",r.status||"",res,effNote(r),...extraCols.map(c=>r.cells[c]??"")].map(q).join(","))});
+  const blob=new Blob(["\ufeff"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="做工看板-"+curMonth()+"-"+todayStr()+".csv";a.click();URL.revokeObjectURL(a.href);
+  toast("已导出 "+rows.length+" 条");
+}
+</script>
+<script>
+/* ================= 空态 §12 ================= */
+function emptyStateHTML(){
+  return '<div class="empty-wrap"><div class="empty-card"><div class="empty-cols">'
+  +'<div class="empty-l"><div class="step">第一步</div><h2>先把这个月的表传上来</h2>'
+  +'<p>表头不用改。它自己认考核项、认达标列；口径对不上会在导入前拦下来，不会闷着算错。</p>'
+  +'<div class="btns"><button class="btn primary" id="esUpload">上传表格</button><button class="btn" id="esCreate">自建考核项</button>'
+  +'<span class="lk" id="esSample">看示例</span><span class="lk" id="esGuide">使用教程</span></div></div>'
+  +'<div class="empty-r">'
+  +'<div class="pv-row"><div class="t"><span>新签有效特色房源</span><b class="num">4/12</b></div><div class="bar"><i style="width:33%"></i></div></div>'
+  +'<div class="pv-row"><div class="t"><span>特色提报有效</span><b class="num">7/12</b></div><div class="bar"><i style="width:58%"></i></div></div>'
+  +'<div class="pv-row"><div class="t"><span>基础信息 ≥13 分</span><b class="num">9/12</b></div><div class="bar"><i style="width:75%"></i></div></div>'
+  +'<div class="foot">勾一条记一条；第二天加表只增不删。</div></div></div>'
+  +'<div class="empty-feats"><div><b>按考核项拆名单</b><span>一张表多个 sheet，自动拆开</span></div>'
+  +'<div><b>自己认达标列</b><span>判定按哪列算，界面上写明</span></div>'
+  +'<div><b>导入前先自检</b><span>九项检查过了才写库</span></div></div>'
+  +'</div></div>';
+}
+function bindEmptyState(){
+  const u=$("#esUpload");if(u)u.addEventListener("click",()=>startImport(null));
+  const c=$("#esCreate");if(c)c.addEventListener("click",()=>{$("#sidebar").classList.add("open");$("#addKpiBox").classList.remove("hide");$("#addKpiIn").focus()});
+  const s=$("#esSample");if(s)s.addEventListener("click",loadSample);
+  const g=$("#esGuide");if(g)g.addEventListener("click",()=>openMask("guideMask"));
+}
+/* ================= 单条建议 §11-3（AI 可降级） ================= */
+async function showAdvice(row){
+  UI.adviceFor=row.id;renderTable();
+  if(adviceCache[row.id])return;
+  const box=$("#advBox");
+  const local=()=>{const hard=row.judgeName?("难在「"+row.judgeName+"」还没过（现在："+(row.status||"未达标")+"）"):"这条还没达标";
+    return hard+"。第一步："+(row.action?("照待办先做——"+row.action+"，然后电话里跟房东确认"):"先打个电话确认房东意愿")+"；打不通就记「联系不上」，明天上午再试。"};
+  if(aiCfg.key&&aiCfg.base){
+    try{const txt=await aiChat([{role:"user",content:"一条民宿房源为什么难谈、第一步做什么，2~3 句说完。考核项："+row.kpi+"；房源："+row.productName+"；当前状态："+(row.status||"")+"；判定列："+(row.judgeName||"")+"；待办："+(row.action||"无")}]);
+      adviceCache[row.id]=txt||local();
+    }catch(e){adviceCache[row.id]=local()}
+  }else adviceCache[row.id]=local();
+  LS.set("kpi.advice.v1",adviceCache);
+  if(UI.adviceFor===row.id)renderTable();
+}
+/* ================= 判定口径弹窗（§15-5 现场复算） ================= */
+let judgeSel={cols:[]};
+function openJudge(){
+  const kpi=settings.kpi;if(!kpi)return;
+  const rows=monthRows(curMonth(),kpi);if(!rows.length){toast("这个考核项本月还没有名单");return}
+  $("#judgeSub").textContent="「"+kpi+"」· 改判定列后，老数据按新口径现场重算，不用重导";
+  const cols=[];rows.forEach(r=>Object.keys(r.cells||{}).forEach(c=>{if(!cols.includes(c))cols.push(c)}));
+  const scored=cols.map(c=>({c,sc:statusScore(c,rows.map(r=>r.cells[c]),kpi)})).sort((a,b)=>b.sc-a.sc);
+  const cur=rows[0].judgeName?rows[0].judgeName.split("+").map(s=>s.trim()):[];
+  judgeSel.cols=cur.length?cur:(scored.length?[scored[0].c]:[]);
+  $("#judgeBody").innerHTML='<p style="font-size:12.5px;color:var(--tx3);margin-bottom:8px">勾选判定列（多选 = 全部满足才算达标）。候选按识别得分排序；选「名单模式」则不判达标。</p>'
+    +'<label class="chk-line"><input type="radio" name="jmode" value="list" '+(rows[0].listOnly?"checked":"")+'><span>名单模式：不判达标，也不记勾选口径</span></label>'
+    +'<label class="chk-line"><input type="radio" name="jmode" value="judge" '+(rows[0].listOnly?"":"checked")+'><span>按下面勾选的列判定</span></label>'
+    +'<div style="margin-top:6px">'+scored.map(x=>'<label class="chk-line"><input type="checkbox" class="jcol" value="'+esc(x.c)+'" '+(judgeSel.cols.includes(x.c)?"checked":"")+'><span>'+esc(x.c)+' <span style="color:var(--tx4);font-size:11px">得分 '+x.sc+'</span></span></label>').join("")+'</div>';
+  openMask("judgeMask");
+}
+$("#judgeSave").addEventListener("click",async()=>{
+  const kpi=settings.kpi;const mode=document.querySelector('input[name="jmode"]:checked').value;
+  const cols=$$("#judgeBody .jcol").filter(x=>x.checked).map(x=>x.value);
+  const rows=monthRows(curMonth(),kpi);
+  if(mode==="judge"&&!cols.length){toast("至少勾一列，或者选名单模式");return}
+  // 数字列的门槛：先看列名自带的 ≥，再看考核要求里写的（如「基础信息分累计≥13」且列名带「分」）
+  const reqText=rulesTextFor(kpi);const reqMin=(()=>{const m=reqText.match(/≥\s*(\d+(?:\.\d+)?)/);return m?Number(m[1]):null})();
+  const ruleFor=c=>{const th=headerThreshold(c);if(th)return th;
+    if(reqMin!==null&&c.includes("分")&&reqText.includes("分"))return{min:reqMin};return{}};
+  rows.forEach(r=>{
+    if(mode==="list"){r.listOnly=true;r.status="";r.judgeName="";r.done=false}
+    else{r.listOnly=false;r.judgeName=cols.join(" + ");r.status=cols.map(c=>cleanCell(r.cells[c])).join(" / ");
+      let anyFalse=false,allTrue=true;
+      cols.forEach(c=>{const v=judgeOneRule(r.cells[c],c,ruleFor(c));if(v===false)anyFalse=true;if(v!==true)allTrue=false});
+      r.done=!anyFalse&&allTrue}
+  });
+  await DB.putMany("roster",rows);
+  const meta=LS.get("kpi.meta.v1",{});meta[kpi+"|"+curMonth()]={view:rows[0].judgeName||"名单模式",rules:cols,days:"workday",at:Date.now()};LS.set("kpi.meta.v1",meta);
+  if(kpiRules[kpi]){kpiRules[kpi].judgeCol=cols[0]||"";LS.set("kpi.rules.v1",kpiRules)}
+  await reloadData();closeMask("judgeMask");renderAll();
+  toast("已按新口径重算 "+rows.length+" 条，达标 "+rows.filter(r=>r.done).length+" 条");
+});
+/* ================= 节奏视图 ================= */
+function renderPace(){
+  const month=curMonth(),names=kpiNames(month),cal=monthCal(month);
+  let html='<div class="view-h"><span class="t">节奏</span><span class="s">本月 '+cal.workdays+' 个工作日 · 已过 '+cal.elapsed+' · 还剩 '+cal.left+(cal.hasHolidayData?"":"（节假日数据未录入，按周一~周五算）")+'</span><span style="flex:1"></span><button class="btn primary" id="btnGoals">设定目标与考核要求</button></div>';
+  html+='<div class="card" style="padding:4px 14px"><table class="pace-table"><thead><tr><th>考核项</th><th>目标</th><th>已做成</th><th>应达</th><th>差距</th><th>状态</th><th>每天要打</th><th>名单</th><th>考核要求（怎么算达标）</th><th></th></tr></thead><tbody>';
+  if(!names.length)html+='<tr><td colspan="10" class="empty-line">还没有考核项，先上传一张表</td></tr>';
+  names.forEach(k=>{
+    const{pace:p,hasGoal,rows}=paceFor(k,month);
+    const[bt,bc]=hasGoal?[paceBadgeText(p),PACE_BADGE[p.status][1]]:["未设目标","b-plain"];
+    const req=rulesTextFor(k);
+    html+='<tr><td style="font-weight:500;cursor:pointer" data-goto="'+esc(k)+'">'+esc(k)+'<div class="sub">'+esc(paceLine(p))+'</div></td>'
+      +'<td class="num">'+(hasGoal?p.target:"—")+'</td><td class="num">'+p.done+'</td><td class="num">'+fmtN(p.expected)+'</td>'
+      +'<td class="num">'+(hasGoal?(p.gap>=0?"+":"−")+fmtN(Math.abs(p.gap)):"—")+'</td>'
+      +'<td><span class="badge '+bc+'">'+esc(bt)+'</span></td>'
+      +'<td class="num">'+(hasGoal&&p.remain>0?fmtN(p.dailyNeed):"—")+'</td><td class="num">'+rows+' 条</td>'
+      +'<td>'+(req?'<span class="req-sum" data-req="'+esc(k)+'" title="'+esc(req)+'">'+esc(req.length>60?req.slice(0,60)+"…":req)+'</span>':'<span class="req-add" data-req="'+esc(k)+'">+ 写考核要求（怎么算达标）</span>')+'</td>'
+      +'<td><button class="mini-btn" data-delkpi="'+esc(k)+'">删除</button></td></tr>';
+  });
+  html+='</tbody></table></div>'
+    +'<p style="font-size:11.5px;color:var(--tx4);margin-top:9px">口径：应达 = 目标 × 已过工作日 / 本月工作日；差距 = 已做成 − 应达；差距占比在 ±5% 内算「跟得上」。「已做成」只数勾选记录里结果为「做成了」的，不含表里达标。</p>';
+  $("#viewRoot").innerHTML=html;
+  $("#btnGoals").addEventListener("click",openGoals);
+  $$("#viewRoot [data-goto]").forEach(el=>el.addEventListener("click",()=>{settings.kpi=el.dataset.goto;settings.view="list";saveSettings();renderAll()}));
+  $$("#viewRoot [data-req]").forEach(el=>el.addEventListener("click",openGoals));
+  $$("#viewRoot [data-delkpi]").forEach(el=>el.addEventListener("click",()=>{
+    const k=el.dataset.delkpi;const rs=ROSTER.filter(r=>r.kpi===k);const ts=TICKS.filter(t=>t.kpi===k);
+    askConfirm("删除考核项","删除「"+esc(k)+"」会同时删除 "+rs.length+" 条名单、"+ts.length+" 条勾选记录。","删除",async()=>{
+      await DB.delMany("roster",rs.map(r=>r.id));await DB.delMany("ticks",ts.map(t=>t.id));
+      delete settings.goals[k];saveSettings();if(settings.kpi===k)settings.kpi="";await reloadData();renderAll();toast("已删除「"+k+"」")});
+  }));
+}
+/* ================= 今天情况视图 ================= */
+function renderSituation(){
+  const month=curMonth(),t=todayStr();
+  const tTicks=TICKS.filter(x=>x.date===t);
+  const doneIds=monthDoneIds(month,t);
+  const dist={};tTicks.forEach(x=>{const k=x.result||"done";dist[k]=(dist[k]||0)+1});
+  const yd=new Date();yd.setDate(yd.getDate()-1);const yDone=monthDoneIds(month,dstr(yd));
+  let won=0,lost=0;doneIds.forEach(id=>{if(!yDone.has(id))won++});yDone.forEach(id=>{if(!doneIds.has(id))lost++});
+  const behind=kpiNames(month).map(k=>({k,...paceFor(k,month)})).filter(x=>x.hasGoal&&x.pace.status==="behind");
+  let html='<div class="view-h"><span class="t">今天情况</span><span class="s">'+t+'</span></div><div class="stat-grid">'
+    +'<div class="stat-box"><div class="lab">今日做成</div><div class="v num">'+doneIds.size+' 条</div><div class="s">比 '+dstr(yd).slice(5)+' 新做 +'+won+'，没续上 −'+lost+'</div></div>'
+    +'<div class="stat-box"><div class="lab">今日记录</div><div class="v num">'+tTicks.length+' 条</div><div class="s">'+Object.keys(RESULT_META).filter(k=>dist[k]).map(k=>RESULT_META[k].label+" "+dist[k]).join(" · ")+'</div></div>'
+    +'<div class="stat-box"><div class="lab">本月累计做成</div><div class="v num">'+monthDoneIds(month,null).size+' 条</div><div class="s">在册名单 '+liveRows(month,"").length+' 条（不含已掉出）</div></div>'
+    +'<div class="stat-box"><div class="lab">落后节奏</div><div class="v num">'+behind.length+' 项</div><div class="s">'+(behind.length?behind.map(x=>esc(x.k)+" 差 "+fmtN(Math.abs(x.pace.gap))).join("；"):"都在节奏上")+'</div></div></div>';
+  html+='<div class="card" style="padding:6px 14px"><div style="font-weight:600;padding:8px 0 2px">各考核项 · 今天</div>';
+  kpiNames(month).forEach(k=>{
+    const kt=tTicks.filter(x=>x.kpi===k);const kd=kt.filter(isDoneTick).length;
+    const parts=Object.keys(RESULT_META).filter(key=>kt.some(x=>(x.result||"done")===key)).map(key=>RESULT_META[key].label+" "+kt.filter(x=>(x.result||"done")===key).length).join(" · ");
+    html+='<div class="f-row"><span class="lab" style="width:200px;flex-basis:200px;color:var(--tx)">'+esc(k)+'</span><span>做成 <b class="num">'+kd+'</b></span><span style="color:var(--tx3)">'+esc(parts||"今天还没动")+'</span></div>';
+  });
+  if(longNotes.length){html+='<div style="font-weight:600;padding:12px 0 2px">长期经验</div>'+longNotes.map(n=>'<div class="f-row"><span style="color:var(--tx2)">'+esc(n)+'</span></div>').join("")}
+  html+='</div>';
+  $("#viewRoot").innerHTML=html;
+}
+/* ================= 数据视图 ================= */
+function renderData(){
+  const month=curMonth();
+  const hosts=new Set(ROSTER.map(r=>r.hostId));
+  const namedHosts=new Set(ROSTER.filter(r=>r.hostName&&r.hostName!==r.hostId&&r.hostName!=="未命名房东").map(r=>r.hostId));
+  const cov=hosts.size?Math.round(namedHosts.size/hosts.size*100):0;
+  let html='<div class="view-h"><span class="t">数据</span><span class="s">数据只存在这台电脑的浏览器里</span></div><div class="card" style="padding:6px 16px 12px">'
+  +'<div class="f-row"><span class="lab">名单条数</span><span>在册 <b class="num">'+liveRows(month,"").length+'</b> 条 · 含已掉出共 <b class="num">'+ROSTER.length+'</b> 条 · 勾选记录 <b class="num">'+TICKS.length+'</b> 条</span></div>'
+  +'<div class="f-row"><span class="lab">导出全量</span><button class="btn sm" id="dExport">导出 CSV（全部考核项）</button><span style="color:var(--tx4);font-size:11.5px">含勾选状态、结果、备注、原表列</span></div>'
+  +'<div class="f-row"><span class="lab">昵称本</span><button class="btn sm" id="dNick">打开昵称本</button><span style="color:var(--tx4);font-size:11.5px">已覆盖 '+cov+'%（'+namedHosts.size+'/'+hosts.size+'）</span></div>'
+  +'<div class="f-row"><span class="lab">示例数据</span><label style="display:inline-flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="dSample" '+(settings.sample?"checked":"")+' style="accent-color:var(--brand-tx)"> 开着表示当前含示例数据</label><button class="btn sm" id="dSampleBtn">'+(settings.sample?"清除示例":"载入示例")+'</button></div>'
+  +'<div class="f-row"><span class="lab">AI 配置</span><input class="f-in" id="aiBase" placeholder="接口地址，如 https://…/v1" value="'+esc(aiCfg.base)+'" style="width:230px"><input class="f-in" id="aiKey" type="password" placeholder="AppId / Key" value="'+esc(aiCfg.key)+'" style="width:170px"><input class="f-in" id="aiModel" placeholder="模型名" value="'+esc(aiCfg.model)+'" style="width:140px"><button class="btn sm" id="aiSave">保存</button></div>'
+  +'<div class="f-row"><span></span><span style="color:var(--tx4);font-size:11.5px">AI 只用于认表、问助手、单条建议；没配或断网时自动用本地规则，不会报错堆栈（§11）。</span></div>'
+  +'<div class="f-row"><span class="lab">长期经验</span><input class="f-in" id="noteIn" placeholder="记一条长期经验，回车保存（最多 12 条）" style="flex:1;min-width:200px"><span style="color:var(--tx4);font-size:11.5px">现在 '+longNotes.length+' 条，在「今天情况」里看</span></div>'
+  +'<div class="f-row"><span class="lab">清空</span><button class="btn sm danger" id="dClear">清空全部数据</button></div>'
+  +'</div>';
+  $("#viewRoot").innerHTML=html;
+  $("#dExport").addEventListener("click",()=>{const keep=settings.kpi;settings.kpi="";UI.changeFilter=null;exportCSV();settings.kpi=keep});
+  $("#dNick").addEventListener("click",openNick);
+  $("#dSampleBtn").addEventListener("click",async()=>{if(settings.sample){await clearSampleOnly()}else{await loadSample()}});
+  $("#dSample").addEventListener("change",async e=>{if(e.target.checked){await loadSample()}else{await clearSampleOnly()}});
+  $("#aiSave").addEventListener("click",()=>{aiCfg={base:$("#aiBase").value.trim(),key:$("#aiKey").value.trim(),model:$("#aiModel").value.trim()};
+    LS.set("kpi.ai.key",aiCfg.key);LS.set("kpi.ai.model",aiCfg.model);LS.set("kpi.ai.base",aiCfg.base);renderAssistantHead();toast("AI 配置已保存")});
+  $("#noteIn").addEventListener("keydown",e=>{if(e.key==="Enter"){const v=e.target.value.trim();if(!v)return;longNotes.unshift(v);longNotes=longNotes.slice(0,12);LS.set("kpi.notes.v1",longNotes);renderData();toast("已记下")}});
+  $("#dClear").addEventListener("click",()=>askConfirm("清空全部数据","会同时删除 "+ROSTER.length+" 条名单、"+TICKS.length+" 条勾选记录，删了恢复不了。","清空",async()=>{await clearAllData();renderAll()}));
+}
+async function clearSampleOnly(){
+  const rs=ROSTER.filter(r=>r.sample);const ts=TICKS.filter(t=>t.sample);
+  await DB.delMany("roster",rs.map(r=>r.id));await DB.delMany("ticks",ts.map(t=>t.id));
+  settings.sample=false;saveSettings();await reloadData();renderAll();toast("示例数据已清除");
+}
+/* ================= 目标与考核要求 §13 ================= */
+function openGoals(){
+  const names=kpiNames(curMonth());
+  $("#goalBody").innerHTML=names.length?names.map(k=>{
+    const rows=liveRows(curMonth(),k).length;
+    return '<div class="f-row" style="align-items:flex-start"><span class="lab" style="padding-top:6px">'+esc(k)+'</span>'
+    +'<input class="f-in goal-num" data-k="'+esc(k)+'" type="number" min="0" placeholder="'+rows+'" value="'+(settings.goals[k]??"")+'" style="width:90px">'
+    +'<textarea class="f-in goal-req" data-k="'+esc(k)+'" rows="2" placeholder="考核要求：怎么算达标（例：新签有效=商促达标；基础信息分累计≥13；三项均满足才算）" style="flex:1;min-width:220px">'+esc(rulesTextFor(k))+'</textarea></div>';
+  }).join(""):'<p style="color:var(--tx3)">还没有考核项，先上传一张表。</p>';
+  openMask("goalMask");
+}
+$("#goalSave").addEventListener("click",()=>{
+  $$("#goalBody .goal-num").forEach(inp=>{const k=inp.dataset.k;const v=inp.value.trim();
+    if(v==="")delete settings.goals[k];else settings.goals[k]=Number(v)});
+  $$("#goalBody .goal-req").forEach(ta=>{const k=ta.dataset.k;const v=ta.value.trim();
+    if(v)kpiRules[k]={text:v,judgeCol:(kpiRules[k]||{}).judgeCol||"",at:Date.now()};else delete kpiRules[k]});
+  saveSettings();LS.set("kpi.rules.v1",kpiRules);closeMask("goalMask");renderAll();toast("目标与考核要求已保存");
+});
+/* ================= 加房东 §13 ================= */
+$("#hostSave").addEventListener("click",async()=>{
+  const hid=$("#hostIdIn").value.trim(),hn=$("#hostNameIn").value.trim(),pn=$("#hostProdIn").value.trim(),city=$("#hostCityIn").value.trim();
+  if(!hid||!pn){toast("房东 ID 和房源名必填",true);return}
+  const month=curMonth(),kpi=settings.kpi;
+  const r={id:rosterIdOf(kpi,hid,hn,"",pn,month),month,kpi,hostId:hid,hostName:hn||"未命名房东",productId:"",productName:pn,bd:"",city,
+    status:"",done:false,judgeName:"",ruleLabel:"手动添加",action:"",extra:{},cells:{"房东ID":hid,"房东昵称":hn,"房源名":pn,"城市":city},firstSeen:todayStr(),lastSeen:todayStr(),listOnly:true};
+  await DB.putMany("roster",[r]);if(hn)nickmap[hid]=hn,LS.set("kpi.nickmap",nickmap);
+  await reloadData();closeMask("hostMask");renderAll();toast("已加进「"+kpi+"」名单");
+});
+/* ================= 昵称本 §13 ================= */
+function openNick(){
+  const hosts=new Map();ROSTER.forEach(r=>{if(r.hostId&&!hosts.has(r.hostId))hosts.set(r.hostId,r.hostName)});
+  const named=[...hosts.entries()].filter(([id,nm])=>nm&&nm!==id&&nm!=="未命名房东");
+  $("#nickCov").textContent="已覆盖 "+(hosts.size?Math.round(named.length/hosts.size*100):0)+"%（"+named.length+"/"+hosts.size+"）";
+  $("#nickList").innerHTML=named.slice(0,30).map(([id,nm])=>'<div>'+esc(id)+' → '+esc(nm)+'</div>').join("")||"还没有昵称记录";
+  openMask("nickMask");
+}
+$("#nickImportBtn").addEventListener("click",()=>$("#nickFileIn").click());
+$("#nickFileIn").addEventListener("change",async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const text=await f.text();const matrix=parseCSV(text);
+  let added=0;const book={...nameBook};
+  matrix.forEach((row,i)=>{if(i===0&&/ID|id|昵称|房东/.test(row.join(",")))return;
+    const id=cleanCell(row[0]),nm=cleanCell(row[1]);if(id&&nm){book[id]=nm;nickmap[id]=nm;added++}});
+  nameBook=book;LS.set("kpi-name-book-v1",nameBook);LS.set("kpi.nickmap",nickmap);
+  const filled=await backfillNames();await reloadData();closeMask("nickMask");renderAll();
+  toast("昵称导入 "+added+" 条，名单里补了 "+filled+" 条");e.target.value="";
+});
+$("#nickRefreshBtn").addEventListener("click",async()=>{
+  ROSTER.forEach(r=>{if(r.hostId&&r.hostName&&r.hostName!==r.hostId&&r.hostName!=="未命名房东")nickmap[r.hostId]=r.hostName});
+  LS.set("kpi.nickmap",nickmap);
+  const filled=await backfillNames();await reloadData();closeMask("nickMask");renderAll();toast("已从名单刷新昵称，补了 "+filled+" 条");
+});
+async function backfillNames(){
+  let n=0;const upd=[];
+  ROSTER.forEach(r=>{if((!r.hostName||r.hostName===r.hostId||r.hostName==="未命名房东")&&(nickmap[r.hostId]||nameBook[r.hostId])){r.hostName=nickmap[r.hostId]||nameBook[r.hostId];upd.push(r);n++}});
+  if(upd.length)await DB.putMany("roster",upd);
+  return n;
+}
+/* ================= 换表记录 §13 ================= */
+function renderChanges(){
+  $("#chgBody").innerHTML=changesLog.length?changesLog.map((c,i)=>{
+    const parts=[];if(c.added)parts.push("新增 "+c.added+" 条");if(c.dropped)parts.push("掉出 "+c.dropped+" 条");
+    if(c.flipped)parts.push("达标翻了 "+c.flipped+" 条");if(c.renamed)parts.push("改名 "+c.renamed+" 条");if(c.filled)parts.push("补昵称 "+c.filled+" 条");
+    return '<div class="chg-box"><div class="t">'+esc(c.date)+' · '+esc(c.file||"导入")+'</div><div class="d">'+(parts.join(" · ")||"没有变化")+'</div>'
+      +((c.ids&&c.ids.length)?'<button class="btn sm" data-chgonly="'+i+'" style="margin-top:6px">只看这几条</button>':"")+'</div>';
+  }).join(""):'<p style="color:var(--tx4);font-size:12.5px">还没有换表记录，下次导入新表后这里会记下变化。</p>';
+  $$("#chgBody [data-chgonly]").forEach(b=>b.addEventListener("click",()=>{const c=changesLog[+b.dataset.chgonly];UI.changeFilter=new Set(c.ids||[]);settings.view="list";settings.kpi="";saveSettings();$("#chgDrawer").classList.remove("open");renderAll()}));
+}
+</script>
+<script>
+/* ================= CSV 解析（原生，断网可用） ================= */
+function parseCSV(text){
+  const rows=[];let row=[],cur="",q=false;
+  text=String(text||"").replace(/^\ufeff/,"");
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}
+    else if(c==='"')q=true;
+    else if(c===","){row.push(cur);cur=""}
+    else if(c==="\n"||c==="\r"){if(c==="\r"&&text[i+1]==="\n")i++;row.push(cur);cur="";rows.push(row);row=[]}
+    else cur+=c}
+  if(cur!==""||row.length){row.push(cur);rows.push(row)}
+  return rows.filter(r=>r.some(c=>cleanCell(c)!==""));
+}
+/* ================= AI 网关 §11（OpenAI 兼容，可降级） ================= */
+async function aiChat(messages){
+  const base=(aiCfg.base||"").replace(/\/$/,"");
+  if(!base||!aiCfg.key)throw new Error("未配置 AI");
+  const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),25000);
+  try{
+    const resp=await fetch(base+"/chat/completions",{method:"POST",signal:ctl.signal,
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+aiCfg.key},
+      body:JSON.stringify({model:aiCfg.model||"deepseek-flash",messages,temperature:0.3})});
+    if(!resp.ok)throw new Error("接口返回 "+resp.status);
+    const j=await resp.json();
+    return (j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content||"").trim();
+  }finally{clearTimeout(timer)}
+}
+/* ================= 问助手 §11-2 ================= */
+function renderAssistantHead(){$("#asMode").textContent=(aiCfg.key&&aiCfg.base)?"AI 已配置":"本地建议（未配 AI）"}
+function factsText(){
+  const month=curMonth(),lines=[];
+  kpiNames(month).forEach(k=>{
+    const{pace:p,hasGoal,rows}=paceFor(k,month);
+    const sample=monthRows(month,k)[0];
+    lines.push("考核项「"+k+"」：目标 "+(hasGoal?p.target:"未设（按名单 "+rows+" 条）")+"，本月已做成 "+p.done+"，应达 "+fmtN(p.expected)+"，差距 "+(p.gap>=0?"+":"−")+fmtN(Math.abs(p.gap))+"，状态 "+PACE_BADGE[p.status][0]+"，判定口径 "+(sample?(sample.judgeName||"名单模式"):"—")+(rulesTextFor(k)?("，考核要求："+rulesTextFor(k)):""));
+  });
+  const tf=todayFirstList();
+  if(tf.length)lines.push("今日优先房东："+tf.slice(0,5).map(x=>x.hostName+"（"+x.why+"）").join("、"));
+  const t=todayStr();const dist={};TICKS.forEach(x=>{if(x.date===t){const kk=x.result||"done";dist[kk]=(dist[kk]||0)+1}});
+  lines.push("今日已记："+(Object.keys(dist).length?Object.keys(dist).map(k=>RESULT_META[k].label+" "+dist[k]).join("，"):"还没有"));
+  return lines.join("\n");
+}
+function localAnswer(q){
+  const month=curMonth();const names=kpiNames(month);
+  if(!names.length)return{txt:"还没有名单，先上传一张这个月的考核表，我再帮你看。",src:""};
+  const paces=names.map(k=>({k,...paceFor(k,month)})).filter(x=>x.hasGoal);
+  const worst=paces.slice().sort((a,b)=>a.pace.gap-b.pace.gap)[0];
+  const tf=todayFirstList();
+  const judgeSrc=[...new Set(monthRows(month,"").map(r=>r.judgeName).filter(Boolean))].join("；");
+  let concl="",acts=[];
+  if(/先打|省力|优先|打谁/.test(q)&&tf.length){
+    concl="先打 "+tf[0].hostName+"（"+tf[0].why+"），他在「"+tf[0].kpi+"」里。";
+    acts=tf.slice(0,3).map(x=>{const r=ROSTER.find(rr=>rr.id===x.rowId);return"打 "+x.hostName+"："+(r&&r.action?r.action:"先确认意愿")});
+  }else if(/落后|差多少|节奏|赶得上/.test(q)&&worst){
+    concl="最落后的是「"+worst.k+"」："+paceLine(worst.pace)+"。";
+    acts=tf.slice(0,3).map(x=>"先补「"+x.kpi+"」的 "+x.hostName+"（"+x.why+"）");
+  }else if(/今天/.test(q)){
+    const dn=monthDoneIds(month,todayStr()).size;
+    concl="今天已做成 "+dn+" 条"+(tf.length?("，还排着 "+tf.length+" 个优先房东"):"")+"。";
+    acts=tf.slice(0,3).map(x=>"打 "+x.hostName+"（"+x.why+"）");
+  }else if(worst){
+    concl="整体看「"+worst.k+"」最紧："+paceLine(worst.pace)+"。";
+    acts=tf.slice(0,3).map(x=>"打 "+x.hostName+"："+x.why);
+  }else{
+    concl="目标还没设，先在「节奏」页把每项目标填上，我才能算应达和差距。";
+    acts=["去节奏页点「设定目标与考核要求」"];
+  }
+  const basis="依据："+paces.map(x=>x.k+" 已做成 "+x.pace.done+"/"+x.pace.target+"、应达 "+fmtN(x.pace.expected)).join("；");
+  return{txt:concl+"\n"+basis+(acts.length?"\n"+acts.map(a=>"− "+a).join("\n"):""),src:judgeSrc?("判定口径："+judgeSrc):""};
+}
+async function askAssistant(q){
+  q=(q||"").trim();if(!q)return;
+  const body=$("#asBody");
+  body.insertAdjacentHTML("beforeend",'<div class="as-msg me">'+esc(q)+'</div><div class="as-msg" data-thinking="1"><span class="skel">正在看名单…</span></div>');
+  body.scrollTop=body.scrollHeight;
+  const think=body.querySelector('[data-thinking="1"]');
+  let ans=localAnswer(q),note="";
+  if(aiCfg.key&&aiCfg.base){
+    try{
+      const sys="你是民宿BD的做工助手。只许用给你的名单事实，不许编造没有的项。第一句直接给结论；第二行起以「依据：」开头说明用了哪列哪几个数；最多 3 条以「− 」开头的动作，落到具体房东/房源并带上原表待办；全文不超过 160 字；不用 markdown 表格，不聊天气新闻。";
+      const txt=await aiChat([{role:"system",content:sys},{role:"user",content:"名单事实：\n"+factsText()+"\n\n问题："+q}]);
+      if(txt)ans={txt,src:ans.src};
+    }catch(e){note="AI 没跑通（"+e.message+"），已按本地规则回答。"}
+  }
+  think.innerHTML=esc(ans.txt)+(ans.src?'<span class="src">'+esc(ans.src)+'</span>':"")+(note?'<span class="src">'+esc(note)+'</span>':"");
+  body.scrollTop=body.scrollHeight;
+}
+/* ================= 导入流水线 §9 ================= */
+const IMP={addMode:null,sheets:[],plans:[],date:todayStr(),fileName:"",instruction:"",built:null,markDone:false,markDropped:true};
+function roleOf(h){
+  h=String(h||"");
+  if(/房东ID|hostid/i.test(h))return"hostId";
+  if(/房东昵称|房东名称|房东名|昵称/.test(h))return"hostName";
+  if(/房源ID|poi/i.test(h))return"productId";
+  if(/房源名|房源名称|房源标题|标题/.test(h))return"productName";
+  if(/BD\s*MIS|bdmis/i.test(h))return"bd";
+  if(/城市|city/i.test(h))return"city";
+  if(/统计日期|数据日期/.test(h))return"date";
+  if(/BD/i.test(h))return"bd";
+  return"ignore";
+}
+function kpiNameFromSheet(name){
+  let s=String(name||"").replace(/[（(].*?[）)]/g,"");
+  let prev="";while(prev!==s){prev=s;s=s.replace(/(房源明细表|房东明细表|房源汇总表|房东汇总表|明细表|汇总表|统计表|列表)\s*$/,"")}
+  return s.replace(/[\s\-_·]+/g,"").trim()||String(name||"未命名");
+}
+function detectHeader(matrix){
+  let best=0,bestScore=-1;
+  for(let i=0;i<Math.min(3,matrix.length);i++){
+    const ne=matrix[i].filter(c=>cleanCell(c)!=="").length;
+    const next=matrix[i+1]?matrix[i+1].filter(c=>cleanCell(c)!=="").length:0;
+    const sc=ne*2+Math.min(next,ne);
+    if(sc>bestScore){bestScore=sc;best=i}
+  }
+  const raw=matrix[best].map(c=>cleanCell(c));
+  if(best>0){ // 两层表头：上一行合并单元格补全到下一行（只补空，不拼接）
+    const above=[];let last="";
+    matrix[best-1].forEach(c=>{const v=cleanCell(c);if(v)last=v;above.push(last)});
+    for(let i=0;i<raw.length;i++)if(!raw[i]&&above[i])raw[i]=above[i];
+  }
+  const width=Math.max(...matrix.map(r=>r.length),raw.length);
+  while(raw.length<width)raw.push("");
+  return{headers:raw,body:matrix.slice(best+1).filter(r=>r.some(c=>cleanCell(c)!==""))};
+}
+function sheetObject(name,matrix){
+  const{headers,body}=detectHeader(matrix);
+  const columns=headers.map((h,i)=>({index:i,header:h,role:roleOf(h)}));
+  const kpi=kpiNameFromSheet(name);
+  const hasProduct=columns.some(c=>c.role==="productId"||c.role==="productName");
+  const summaryCols=headers.some(h=>/未达标数|未报名数|未完成数|待做数|剩余数|缺口/.test(h));
+  const isSummary=/汇总/.test(name)||(!hasProduct&&summaryCols);
+  return{name,headers,bodyRows:body,columns,kpi,isSummary};
+}
+function defaultRulesFor(sheet,statusCol){
+  if(statusCol<0)return[];
+  const rules=[];const h=sheet.headers[statusCol];const th=headerThreshold(h);
+  rules.push(th?{judgeCol:h,...th}:{judgeCol:h});
+  sheet.headers.forEach((hh,i)=>{if(i===statusCol)return;const t2=headerThreshold(hh);
+    if(t2&&statusScore(hh,sheet.bodyRows.map(r=>r[i]),sheet.kpi)>=1)rules.push({judgeCol:hh,...t2})});
+  return rules;
+}
+function buildPlan(sheet,instruction){
+  const scored=sheet.headers.map((h,i)=>({i,h,sc:statusScore(h,sheet.bodyRows.map(r=>r[i]),sheet.kpi)})).sort((a,b)=>b.sc-a.sc);
+  let statusCol=scored.length&&scored[0].sc>=2?scored[0].i:-1;
+  // 一句话指令优先（§9.1-7 来源优先级）：点名的列优先当判定列
+  if(instruction){
+    sheet.headers.forEach((h,i)=>{if(h&&instruction.includes(h))statusCol=i});
+  }
+  const rules=defaultRulesFor(sheet,statusCol);
+  if(instruction){const m=instruction.match(/([^\s，,；;、]+?)\s*[≥>=]\s*(\d+(?:\.\d+)?)/);
+    if(m){const col=sheet.headers.find(h=>h&&h.includes(m[1]));if(col&&!rules.some(r=>r.judgeCol===col))rules.push({judgeCol:col,min:Number(m[2])})}}
+  // 默认保留全部列：明细表要展示原表列、改口径时要能换任意列重算（§10.2/§15-5）；用户可在方案里取消勾选瘦身
+  const keep=sheet.headers.map((_,i)=>i);
+  let action=null;
+  const priceIdx=sheet.headers.indexOf("建议价");
+  if(priceIdx>=0&&rules.some(r=>/建议价/.test(r.judgeCol)))action={col:"建议价",op:"minus",value:0.5};
+  const on=IMP.addMode?(sheet.kpi===IMP.addMode&&!sheet.isSummary):!sheet.isSummary;
+  return{on,kpi:sheet.kpi,statusCol,rules,keep,action,listOnly:statusCol<0&&rules.length===0,
+    hostCol:"",productCol:"",bdCol:"",cityCol:"",scored};
+}
+function startImport(addKpi){
+  IMP.addMode=addKpi||null;IMP.sheets=[];IMP.plans=[];IMP.built=null;IMP.date=todayStr();
+  IMP.instruction=rulesTextFor(addKpi||"")||"";
+  IMP.markDropped=!addKpi;
+  $("#impTitle").textContent=addKpi?("只更新「"+addKpi+"」这一套名单"):"上传表格";
+  $("#impSub").textContent=addKpi?"其他考核项不动，导入后原有名单保持不变":"支持 .xlsx / .xls / .csv，老板发的表原样传，表头不用改";
+  $("#impBody").innerHTML='<div class="drop-zone" id="impDrop">把表格拖到这里，或者点这里选文件<br><span style="font-size:11.5px;color:var(--tx4)">'+(window.XLSX?"Excel 解析已就绪":"注意：Excel 解析库没加载成功（可能断网），.csv 仍可正常导入")+'</span></div>'
+    +'<input type="file" id="impFile" accept=".xlsx,.xls,.csv" class="hide">'
+    +'<div class="f-row" style="margin-top:10px"><span class="lab">用一句话说口径</span><input class="f-in" id="impInstr" style="flex:1;min-width:220px" placeholder="可空。例：看「建议价是否达标」这一列，基础信息6项分≥13 才算" value="'+esc(IMP.instruction)+'">'
+    +(IMP.instruction?'<span style="font-size:11px;color:var(--warn-tx)">已带上考核要求，可改</span>':"")+'</div>'
+    +'<p style="font-size:11.5px;color:var(--tx4);margin-top:8px">识别顺序：一句话指令 → AI 解析（配了才用）→ 自动打分兜底。配好的方案在下一步都能改。</p>';
+  $("#impFoot").innerHTML='<span style="flex:1"></span><button class="btn" data-close="importMask">取消</button>';
+  $$("#impFoot [data-close]").forEach(b=>b.addEventListener("click",()=>closeMask("importMask")));
+  openMask("importMask");
+  const dz=$("#impDrop"),fi=$("#impFile");
+  dz.addEventListener("click",()=>fi.click());
+  dz.addEventListener("dragover",e=>{e.preventDefault();dz.classList.add("over")});
+  dz.addEventListener("dragleave",()=>dz.classList.remove("over"));
+  dz.addEventListener("drop",e=>{e.preventDefault();dz.classList.remove("over");if(e.dataTransfer.files[0])handleImportFile(e.dataTransfer.files[0])});
+  fi.addEventListener("change",()=>{if(fi.files[0])handleImportFile(fi.files[0])});
+  const ins=$("#impInstr");ins.addEventListener("change",()=>{IMP.instruction=ins.value.trim()});
+}
+async function handleImportFile(file){
+  IMP.fileName=file.name;
+  try{
+    let sheets=[];
+    if(/\.csv$/i.test(file.name)){
+      const text=await file.text();
+      sheets=[sheetObject(file.name.replace(/\.csv$/i,""),parseCSV(text))];
+    }else{
+      if(!window.XLSX){toast("Excel 解析库没加载成功，先把表另存为 CSV 再传",true);return}
+      const buf=await file.arrayBuffer();
+      const wb=XLSX.read(buf,{type:"array"});
+      sheets=wb.SheetNames.map(n=>sheetObject(n,XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:"",raw:true})));
+    }
+    if(!sheets.length){toast("这个文件里没有可读的工作表",true);return}
+    IMP.sheets=sheets;
+    // 数据日期：从文件名猜（§9.1-6）
+    const fm=file.name.match(/(\d{4})[-.](\d{1,2})[-.](\d{1,2})/)||file.name.match(/(\d{1,2})\.(\d{1,2})(?!\d)/);
+    if(fm){if(fm.length===4)IMP.date=fm[1]+"-"+pad2(+fm[2])+"-"+pad2(+fm[3]);else IMP.date=new Date().getFullYear()+"-"+pad2(+fm[1])+"-"+pad2(+fm[2])}
+    IMP.plans=sheets.map(s=>buildPlan(s,IMP.instruction));
+    renderPlanStep();
+  }catch(e){toast("读表失败："+e.message,true)}
+}
+function renderPlanStep(){
+  const dates=[];for(let i=0;i<60;i++){const d=new Date();d.setDate(d.getDate()-i);dates.push(dstr(d))}
+  $("#impBody").innerHTML=IMP.sheets.map((s,si)=>{
+    const p=IMP.plans[si];
+    const opts=[{i:-1,h:"名单模式（不判达标）",sc:""}].concat(p.scored.map(x=>({i:x.i,h:x.h,sc:x.sc})));
+    return '<div class="plan-box"><div class="ph"><input type="checkbox" data-p="on" data-si="'+si+'" '+(p.on?"checked":"")+' style="accent-color:var(--brand-tx)">'
+      +'<b>'+esc(s.name)+'</b><span style="color:var(--tx4);font-size:11.5px">'+s.bodyRows.length+' 行</span>'
+      +(s.isSummary?'<span class="badge b-plain">汇总表，默认不导入（名单可由明细自动算出）</span>':"")
+      +'<span style="flex:1"></span><span style="font-size:11.5px;color:var(--tx3)">考核项名</span><input class="f-in" data-p="kpi" data-si="'+si+'" value="'+esc(p.kpi)+'" style="width:180px;height:27px"></div>'
+      +'<div class="f-row"><span class="lab">判定列</span><select class="sel-in" data-p="status" data-si="'+si+'" style="height:28px">'
+      +opts.map(o=>'<option value="'+o.i+'" '+(((p.listOnly?-1:p.statusCol)===o.i)?"selected":"")+'>'+esc(o.h)+(o.sc!==""?"（得分 "+o.sc+"）":"")+'</option>').join("")+'</select>'
+      +'<span style="font-size:11.5px;color:var(--tx3)">规则：'+(p.rules.length?p.rules.map(r=>esc(r.judgeCol)+(r.min!=null?"≥"+r.min:"")).join(" ＋ "):"无")+'</span></div>'
+      +'<details style="margin-top:4px"><summary style="font-size:12px;color:var(--tx3);cursor:pointer">表头认错了 / 要挑列</summary>'
+      +'<div style="padding:8px 0 2px"><div style="font-size:11.5px;color:var(--tx4);margin-bottom:5px">勾选要保留进明细表的列：</div>'
+      +s.headers.map((h,i)=>'<label style="display:inline-flex;gap:4px;align-items:center;margin:0 10px 5px 0;font-size:12px"><input type="checkbox" data-p="keep" data-si="'+si+'" value="'+i+'" '+(p.keep.includes(i)?"checked":"")+' style="accent-color:var(--brand-tx)">'+esc(h||("第"+(i+1)+"列"))+'</label>').join("")
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">'
+      +[["hostCol","房东列"],["productCol","房源列"],["bdCol","BD 列"],["cityCol","城市列"]].map(([f,lab])=>'<label style="font-size:12px;color:var(--tx3)">'+lab+' <select class="sel-in" data-p="'+f+'" data-si="'+si+'" style="height:26px"><option value="">自动</option>'+s.headers.map((h,i)=>'<option value="'+esc(h)+'">'+esc(h)+'</option>').join("")+'</select></label>').join("")
+      +'</div></div></details></div>';
+  }).join("")
+  +'<div id="impAiLine" style="font-size:12px;color:var(--tx3)"></div>';
+  $("#impFoot").innerHTML='<span style="font-size:12px;color:var(--tx3)">数据日期</span><select class="sel-in" id="impDate">'+dates.map(d=>'<option value="'+d+'"'+(d===IMP.date?" selected":"")+'>'+d+'</option>').join("")+'</select>'
+    +'<label style="font-size:12px;display:inline-flex;gap:5px;align-items:center"><input type="checkbox" id="impMarkDone" style="accent-color:var(--brand-tx)"> 已达标的直接记为当天做完</label>'
+    +'<label style="font-size:12px;display:inline-flex;gap:5px;align-items:center"><input type="checkbox" id="impMarkDropped" '+(IMP.addMode?"disabled":"checked")+' style="accent-color:var(--brand-tx)"> 没出现在表里的旧名单标「已掉出」</label>'
+    +(IMP.addMode?'<span style="font-size:11.5px;color:var(--tx4)">追加模式不标掉出</span>':"")
+    +'<span style="flex:1"></span>'
+    +(aiCfg.key&&aiCfg.base?'<button class="btn" id="impAiBtn">让 AI 看一遍</button>':"")
+    +'<button class="btn" data-close="importMask">取消</button><button class="btn primary" id="impNext">下一步：预览并自检</button>';
+  $$("#impFoot [data-close]").forEach(b=>b.addEventListener("click",()=>closeMask("importMask")));
+  $$("#impBody [data-p]").forEach(el=>el.addEventListener("change",()=>{
+    const si=+el.dataset.si,p=IMP.plans[si],f=el.dataset.p;
+    if(f==="on")p.on=el.checked;
+    if(f==="kpi")p.kpi=el.value.trim()||p.kpi;
+    if(f==="status"){const v=+el.value;p.statusCol=v;p.listOnly=v<0;p.rules=defaultRulesFor(IMP.sheets[si],v);renderPlanStepSoft(si)}
+    if(f==="keep"){const v=+el.value;if(el.checked){if(!p.keep.includes(v))p.keep.push(v)}else p.keep=p.keep.filter(x=>x!==v)}
+    if(["hostCol","productCol","bdCol","cityCol"].includes(f))p[f]=el.value;
+  }));
+  const aiBtn=$("#impAiBtn");if(aiBtn)aiBtn.addEventListener("click",aiPlanPass);
+  $("#impNext").addEventListener("click",()=>{
+    IMP.date=$("#impDate").value;IMP.markDone=$("#impMarkDone").checked;IMP.markDropped=IMP.addMode?false:$("#impMarkDropped").checked;
+    IMP.built=IMP.sheets.map((s,si)=>IMP.plans[si].on?buildRows(s,IMP.plans[si]):null);
+    renderCheckStep();
+  });
+}
+function renderPlanStepSoft(si){ /* 改判定列后只刷新规则文案，避免整页重渲丢焦点 */
+  renderPlanStep();
+}
+async function aiPlanPass(){
+  const line=$("#impAiLine");line.textContent="AI 正在看表…";
+  try{
+    for(let si=0;si<IMP.sheets.length;si++){
+      const s=IMP.sheets[si];
+      const sample=s.bodyRows.slice(0,5).map(r=>r.map(c=>cleanCell(c)).join(" | ")).join("\n");
+      const out=await aiChat([{role:"user",content:"给民宿BD考核表配判定方案，只返回 JSON，不要解释。字段：{\"kpi\":\"考核项名\",\"statusCol\":判定列序号,\"keep\":[保留列序号],\"rules\":[{\"judgeCol\":\"列名\",\"passValues\":[\"是\"]}],\"note\":\"为什么这么判\"}\n考核项候选名："+s.kpi+"\n列名（带序号）："+s.headers.map((h,i)=>i+":"+h).join("、")+"\n前5行样例：\n"+sample+"\n用户要求："+(IMP.instruction||"无")+"\n本月考核要求："+(rulesTextFor(s.kpi)||"无")}]);
+      const m=out.match(/\{[\s\S]*\}/);if(!m)throw new Error("AI 返回不是 JSON");
+      const j=JSON.parse(m[0]);const p=IMP.plans[si];
+      if(typeof j.statusCol==="number"&&s.headers[j.statusCol]){p.statusCol=j.statusCol;p.listOnly=false}
+      if(Array.isArray(j.rules)&&j.rules.length)p.rules=j.rules.filter(r=>r&&r.judgeCol);
+      if(Array.isArray(j.keep)&&j.keep.length)p.keep=j.keep;
+      if(j.kpi)p.kpi=String(j.kpi);
+    }
+    line.textContent="AI 已配好，下方方案已更新，确认后继续。";renderPlanStep();
+    const l2=$("#impAiLine");if(l2)l2.textContent="AI 已配好，方案已更新，确认后继续。";
+  }catch(e){
+    line.textContent="AI 没跑通（"+e.message+"），已按本地规则配好。";
+  }
+}
+function buildRows(sheet,plan){
+  const month=monthOf(IMP.date);
+  const colByRole={};sheet.columns.forEach(c=>{if(c.role!=="ignore"&&!(c.role in colByRole))colByRole[c.role]=c.index});
+  const pick=(manual,role)=>manual?sheet.headers.indexOf(manual):(colByRole[role]??-1);
+  const hIdx=pick(plan.hostCol,"hostId"),hnIdx=pick("","hostName"),pIdx=pick(plan.productCol,"productId"),pnIdx=pick("","productName"),
+        bdIdx=pick(plan.bdCol,"bd"),ctIdx=pick(plan.cityCol,"city");
+  const get=(row,i)=>i>=0?cleanCell(row[i]):"";
+  const keepSet=new Set([...plan.keep,...Object.values(colByRole),...plan.rules.map(r=>sheet.headers.indexOf(r.judgeCol)),plan.statusCol].filter(i=>i>=0));
+  const rows=[];let skipped=0;
+  sheet.bodyRows.forEach((raw,ri)=>{
+    let hostId=get(raw,hIdx),hostName=get(raw,hnIdx),productId=get(raw,pIdx),productName=get(raw,pnIdx);
+    if(!hostId&&!hostName&&!productId&&!productName){skipped++;return}
+    if(!productName)productName="第"+(ri+1)+"行";
+    if(!hostName)hostName=hostId||"未命名房东";
+    const cells={};const seen={};
+    [...keepSet].sort((a,b)=>a-b).forEach(i=>{let key=sheet.headers[i]||("第"+(i+1)+"列");if(seen[key]){seen[key]++;key=key+"·"+seen[key]}else seen[key]=1;cells[key]=cleanCell(raw[i])});
+    let status="",judgeName="",done=false,listOnly=plan.listOnly;
+    if(!listOnly){
+      const missing=plan.rules.some(r=>!sheet.headers.includes(r.judgeCol));
+      let rules=plan.rules;
+      if(missing){rules=plan.statusCol>=0?[{judgeCol:sheet.headers[plan.statusCol]}]:[];if(!rules.length)listOnly=true}
+      if(!listOnly){
+        judgeName=rules.map(r=>r.judgeCol).join(" + ");
+        status=rules.map(r=>cleanCell(raw[sheet.headers.indexOf(r.judgeCol)])).join(" / ");
+        let anyFalse=false,allTrue=true;
+        rules.forEach(r=>{const v=judgeOneRule(raw[sheet.headers.indexOf(r.judgeCol)],r.judgeCol,r);if(v===false)anyFalse=true;if(v!==true)allTrue=false});
+        done=!anyFalse&&allTrue;
+      }
+    }
+    const r={id:rosterIdOf(plan.kpi,hostId,hostName,productId,productName,month),month,kpi:plan.kpi,
+      hostId,hostName,productId,productName,bd:get(raw,bdIdx),city:get(raw,ctIdx),
+      status,done,judgeName,ruleLabel:plan.kpi,action:"",extra:{},cells,firstSeen:IMP.date,lastSeen:IMP.date};
+    if(listOnly)r.listOnly=true;
+    if(!done&&plan.action)r.action=computeAction(cells,plan.action);
+    rows.push(r);
+  });
+  return{rows,skipped,sheet,plan};
+}
+function selfCheck(built){
+  const{rows,skipped,sheet,plan}=built;const out=[];
+  const dupH=sheet.headers.filter((h,i)=>h&&sheet.headers.indexOf(h)!==i);
+  out.push(dupH.length?{lv:"fail",tx:"表头重名：「"+dupH[0]+"」出现多次，认列会认到错的列上"}:{lv:"pass",tx:"表头 "+sheet.headers.length+" 列，无重名"});
+  const bodyN=sheet.bodyRows.length;
+  out.push(rows.length<bodyN?{lv:"warn",tx:"行数：表里 "+bodyN+" 行，只写了 "+rows.length+" 条（空行或无主键行被跳过）"}:{lv:"pass",tx:"行数对得上："+rows.length+" 条"});
+  out.push(skipped>0?{lv:"fail",tx:"主键缺失："+skipped+" 行既没有房源 ID 也没有房东 ID，勾选对不上房东"}:{lv:"pass",tx:"每行都有房东或房源标识"});
+  const seen={},dups=new Set();rows.forEach(r=>{if(seen[r.id])dups.add(r.id);seen[r.id]=1});
+  out.push(dups.size?{lv:"fail",tx:"主键重复："+dups.size+" 个 ID 出现多次，勾选会串行"}:{lv:"pass",tx:"主键唯一"});
+  const noJudge=plan.listOnly||(plan.statusCol<0&&!plan.rules.length);
+  out.push(noJudge?{lv:"fail",tx:"判定列：没定位到判定列，这张表根本判不了达标（可按名单模式导入）"}:{lv:"pass",tx:"判定列已定位："+(plan.rules.map(r=>r.judgeCol).join(" + ")||sheet.headers[plan.statusCol])});
+  const missRules=plan.rules.filter(r=>!sheet.headers.includes(r.judgeCol));
+  out.push(missRules.length?{lv:"fail",tx:"规则列对不上："+missRules.length+" 条规则在表里找不到对应列，这几条会失效"}:{lv:"pass",tx:"规则列都对得上"});
+  let mis=0;rows.forEach(r=>{if(r.listOnly)return;const v=statusVerdict(r.status,r.judgeName);if(v!==null&&v!==r.done)mis++});
+  out.push(mis?{lv:"fail",tx:"判定复算："+mis+" 行写入的结果与按原始列重算的结果不一致"}:{lv:"pass",tx:"判定复算一致"});
+  const allNum=plan.rules.length>0&&plan.rules.every(r=>r.min!=null||r.max!=null);
+  out.push(allNum?{lv:"warn",tx:"判定依据：只有数值门槛，没有是/否型条件，确认不是漏了几项"}:{lv:"pass",tx:"判定依据含是/否型条件"});
+  const dn=rows.filter(r=>r.done).length;const rate=rows.length?dn/rows.length:0;
+  out.push(rows.length&&!plan.listOnly&&(rate<=0.01||rate>=0.99)?{lv:"warn",tx:"达标率：达标 "+dn+"/"+rows.length+"（"+Math.round(rate*100)+"%）— 几乎全达标或全不达标，先核对口径"}:{lv:"pass",tx:"达标率正常："+dn+"/"+rows.length});
+  return out;
+}
+function renderCheckStep(){
+  const parts=IMP.built.map((b,si)=>({b,si})).filter(x=>x.b);
+  let anyFail=false;
+  let html='<p style="font-size:12.5px;color:var(--tx3);margin-bottom:10px">共 '+parts.reduce((a,x)=>a+x.b.rows.length,0)+' 条 · 数据日期 '+IMP.date+'</p>';
+  parts.forEach(({b,si})=>{
+    const checks=selfCheck(b);b.checks=checks;
+    const dn=b.rows.filter(r=>r.done).length;
+    html+='<div class="plan-box"><div class="ph"><b>'+esc(b.plan.kpi)+'</b><span style="font-size:11.5px;color:var(--tx3)">'+b.rows.length+' 行 · 判定列 '+(b.plan.listOnly?"无（名单模式）":esc(b.rows[0]?b.rows[0].judgeName:""))+' · 达标 '+dn+'</span></div>'
+      +(b.plan.listOnly?'<p style="font-size:12px;color:var(--warn-tx);margin-top:4px">名单模式：不判达标，也不记勾选口径。</p>':"")
+      +'<div style="margin-top:6px">'+checks.map(c=>{if(c.lv==="fail")anyFail=true;
+        return '<div class="chk-line"><span class="st '+(c.lv==="pass"?"chk-pass":c.lv==="fail"?"chk-fail":"chk-warn")+'">'+(c.lv==="pass"?"✓":c.lv==="fail"?"✕":"!")+'</span><span class="'+(c.lv==="fail"?"chk-fail":c.lv==="warn"?"chk-warn":"")+'">'+esc(c.tx)+'</span></div>'}).join("")+'</div></div>';
+  });
+  if(anyFail)html+='<label class="force-line"><input type="checkbox" id="impForce" style="margin-top:2px;accent-color:var(--brand-tx)"><span>我已逐条核对过，仍要按现在的结果导入</span></label>';
+  $("#impBody").innerHTML=html;
+  const chk=$("#impForce");
+  $("#impFoot").innerHTML='<span style="flex:1"></span><button class="btn" id="impBack">先去改</button><button class="btn primary" id="impDo" '+(anyFail?"disabled":"")+'>导入</button>';
+  if(chk)chk.addEventListener("change",()=>{$("#impDo").disabled=!chk.checked});
+  $("#impBack").addEventListener("click",renderPlanStep);
+  $("#impDo").addEventListener("click",doImport);
+  $("#impBody").scrollTop=0;
+}
+async function doImport(){
+  const month=monthOf(IMP.date);let totalNew=0,summary=[];
+  const allRows=[],allTicks=[];
+  for(const b of IMP.built){if(!b)continue;
+    const{rows,plan}=b;const kpi=plan.kpi;
+    const existing=monthRows(month,kpi);const byId=new Map(existing.map(r=>[r.id,r]));
+    const newIds=new Set(rows.map(r=>r.id));
+    let added=0,flipped=0,renamed=0;const changedIds=[];
+    rows.forEach(r=>{
+      const old=byId.get(r.id);
+      if(old){r.firstSeen=old.firstSeen;if(old.done!==r.done){flipped++;changedIds.push(r.id)}if(old.hostName!==r.hostName){renamed++;changedIds.push(r.id)}}
+      else{added++;changedIds.push(r.id)}
+      allRows.push(r);
+      if(IMP.markDone&&r.done)allTicks.push({id:r.id+"@@"+IMP.date,rosterId:r.id,kpi,date:IMP.date,month,at:Date.now(),source:"upload",result:"",note:""});
+    });
+    let dropped=0;
+    if(IMP.markDropped&&!IMP.addMode){
+      const drops=existing.filter(r=>!newIds.has(r.id)&&!r.dropped);
+      drops.forEach(r=>{r.dropped=true;r.dropDate=IMP.date;allRows.push(r);dropped++;changedIds.push(r.id)});
+    }
+    totalNew+=rows.length;
+    const dn=rows.filter(r=>r.done).length;
+    summary.push(kpi+" 已达标 "+dn+"/"+rows.length);
+    changesLog.unshift({date:IMP.date,file:IMP.fileName,kpi,added,dropped,flipped,renamed,filled:0,ids:[...new Set(changedIds)],at:Date.now()});
+  }
+  try{await DB.putMany("roster",allRows);if(allTicks.length)await DB.putMany("ticks",allTicks)}
+  catch(e){toast("写入失败，界面状态没有变："+e.message,true);return}
+  await reloadData();
+  const filled=await backfillNames();
+  if(filled&&changesLog.length)changesLog[0].filled=filled;
+  changesLog=changesLog.slice(0,10);LS.set("kpi.changes.v1",changesLog);
+  const meta=LS.get("kpi.meta.v1",{});
+  IMP.built.forEach(b=>{if(b)meta[b.plan.kpi+"|"+month]={view:b.rows[0]?b.rows[0].judgeName||"名单模式":"",rules:b.plan.rules.map(r=>r.judgeCol),days:"workday",at:Date.now()}});
+  LS.set("kpi.meta.v1",meta);
+  closeMask("importMask");
+  if(settings.kpi&&!kpiNames(month).includes(settings.kpi))settings.kpi="";
+  saveSettings();renderAll();
+  const fails=IMP.built.reduce((a,b)=>a+(b&&b.checks?b.checks.filter(c=>c.lv==="fail").length:0),0);
+  const warns=IMP.built.reduce((a,b)=>a+(b&&b.checks?b.checks.filter(c=>c.lv==="warn").length:0),0);
+  toast("已导入 "+totalNew+" 条 · "+summary.join(" · ")+(IMP.addMode?" · 原有名单保持不变":(IMP.markDropped?"":" · 原有名单保持不变（没出现在表里的不会自动掉出）"))+" · 自检 "+(fails?"有 "+fails+" 项没过（已按你的确认导入）":"9 项通过")+(warns?"，"+warns+" 项提醒":"")+(filled?" · 补昵称 "+filled+" 条":""));
+}
+/* ================= 落后提醒 §8.4 ================= */
+function checkAlarms(){
+  if(settings.paceMuteDate===todayStr())return;
+  const month=curMonth();const seen=(settings.paceAlarmSeen[todayStr()]||[]);
+  const cands=kpiNames(month).map(k=>({k,...paceFor(k,month)})).filter(x=>x.hasGoal&&x.pace.status==="behind"&&!seen.includes(x.k)
+    &&(x.pace.cal.left<=3||(x.pace.gapRate<=-0.30&&Math.abs(x.pace.gap)>=1)));
+  if(!cands.length)return;
+  if($$(".mask.open").length)return; // 有别的弹窗开着时不抢（§8.4）
+  const w=cands.slice().sort((a,b)=>a.pace.gap-b.pace.gap)[0];
+  const lastDay=w.pace.cal.left===0;
+  $("#alarmBody").innerHTML=lastDay
+    ?"「"+esc(w.k)+"」还差 "+w.pace.remain+" 才到 "+w.pace.target+"，这个月最后一个工作日就是今天。"
+    :"「"+esc(w.k)+"」差 "+fmtN(Math.abs(w.pace.gap))+"，剩 "+w.pace.cal.left+" 个工作日，每天要打 "+fmtN(w.pace.dailyNeed)+"。"
+    +(cands.length>1?'<div style="font-size:12px;color:var(--tx3);margin-top:6px">另外还有 '+cands.slice(1).map(x=>"「"+esc(x.k)+"」").join("、")+" 也落后。</div>":"");
+  const mark=()=>{settings.paceAlarmSeen[todayStr()]=[...seen,...cands.map(x=>x.k)];saveSettings()};
+  $("#alarmClose").onclick=()=>{mark();closeMask("alarmMask")};
+  $("#alarmMute").onclick=()=>{settings.paceMuteDate=todayStr();mark();saveSettings();closeMask("alarmMask");renderStrip();toast("今天不再提醒，明天自动恢复")};
+  $("#alarmGo").onclick=()=>{mark();closeMask("alarmMask");settings.view="pace";saveSettings();renderAll()};
+  openMask("alarmMask");
+}
+/* ================= 初始化与全局绑定 ================= */
+$("#btnUpload").addEventListener("click",()=>startImport(null));
+$("#fileIn").addEventListener("change",e=>{if(e.target.files[0]){startImport(null);handleImportFile(e.target.files[0])}e.target.value=""});
+$("#btnChanges").addEventListener("click",()=>{renderChanges();$("#chgDrawer").classList.add("open")});
+$("#chgClose").addEventListener("click",()=>$("#chgDrawer").classList.remove("open"));
+$("#btnFull").addEventListener("click",()=>{if(settings.view!=="list"){settings.view="list";saveSettings();renderAll()}document.body.classList.add("full")});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")document.body.classList.remove("full")});
+$("#btnAssistant").addEventListener("click",()=>$("#assistant").classList.toggle("open"));
+$("#asClose").addEventListener("click",()=>$("#assistant").classList.remove("open"));
+$("#btnMenu").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));
+$$("#navList .nav-item").forEach(el=>el.addEventListener("click",()=>{settings.view=el.dataset.view;saveSettings();$("#sidebar").classList.remove("open");renderAll()}));
+$("#btnAddKpi").addEventListener("click",()=>{$("#addKpiBox").classList.toggle("hide");$("#addKpiIn").focus()});
+$("#addKpiIn").addEventListener("keydown",e=>{
+  if(e.key==="Enter"){const v=e.target.value.trim();if(!v)return;
+    if(!(v in settings.goals))settings.goals[v]="";settings.kpi=v;settings.view="list";saveSettings();
+    e.target.value="";$("#addKpiBox").classList.add("hide");renderAll();toast("已新建考核项「"+v+"」，上传表格或手动加房东就能开始")}
+  if(e.key==="Escape"){$("#addKpiBox").classList.add("hide")}
+});
+$("#asSend").addEventListener("click",()=>{const v=$("#asInput").value;$("#asInput").value="";askAssistant(v)});
+$("#asInput").addEventListener("keydown",e=>{if(e.key==="Enter"){const v=e.target.value;e.target.value="";askAssistant(v)}});
+(async function init(){
+  try{await DB.open();await reloadData()}
+  catch(e){toast("本地数据库打开失败，这个浏览器可能禁用了 IndexedDB",true)}
+  renderAll();renderAssistantHead();
+  $("#asBody").innerHTML='<div class="as-quick"><button data-q="先打谁最省力？">先打谁最省力？</button><button data-q="哪项最落后？">哪项最落后？</button><button data-q="今天还差多少？">今天还差多少？</button></div>'
+    +'<div class="as-msg">问我名单里的事就行：先打谁、哪项落后、今天还差多少。我的回答只用名单里的数，不编。<span class="src">'+(aiCfg.key&&aiCfg.base?"当前走 AI 接口":"当前是本地建议（在「数据」页配了 AI 接口后会走 AI）")+'</span></div>';
+  $$("#asBody [data-q]").forEach(b=>b.addEventListener("click",()=>askAssistant(b.dataset.q)));
+  if(!LS.get("kpi.guide.v1","")){LS.set("kpi.guide.v1","1");openMask("guideMask")}
+  setTimeout(checkAlarms,700);
+})();
+</script>
+</body>
+</html>
 </body>
 </html>
