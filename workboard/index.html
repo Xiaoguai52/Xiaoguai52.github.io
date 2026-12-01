@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>月度做工看板 · 美团风格 UI 参考</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:#F5F5F5;color:#333;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px 40px}
+  /* 顶部黄栏 */
+  header{background:#FFD100;padding:20px 0 18px;margin-bottom:20px}
+  header .wrap{padding-bottom:0;display:flex;align-items:flex-end;justify-content:space-between}
+  h1{font-size:24px;color:#111;font-weight:800;letter-spacing:.5px}
+  .sub{font-size:13px;color:rgba(17,17,17,.62);margin-top:5px}
+  .month{display:flex;align-items:center;gap:10px;font-size:14px;color:#111;font-weight:600}
+  .month .arrow{width:28px;height:28px;border-radius:8px;background:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;font-size:15px}
+  /* 卡片通用 */
+  .card{background:#fff;border:1px solid #EEEEEE;border-radius:12px;padding:20px}
+  .card h2{font-size:16px;color:#111;font-weight:700;margin-bottom:16px}
+  .card h2 .note{font-size:12px;color:#999;font-weight:400;margin-left:8px}
+  /* KPI 行 */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px}
+  .kpi{background:#fff;border:1px solid #EEEEEE;border-radius:12px;padding:18px 20px}
+  .kpi .name{font-size:13px;color:#999;margin-bottom:8px}
+  .kpi .num{font-size:30px;font-weight:800;color:#111;line-height:1.1}
+  .kpi .num small{font-size:14px;font-weight:600;color:#666;margin-left:2px}
+  .kpi .delta{font-size:12px;margin-top:8px}
+  .up{color:#00B578}.down{color:#FF4D4F}
+  .kpi .delta span{color:#999}
+  /* 第二行 */
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+  .prog{margin-bottom:18px}
+  .prog:last-child{margin-bottom:2px}
+  .prog .line{display:flex;justify-content:space-between;font-size:14px;margin-bottom:8px}
+  .prog .line b{color:#111}
+  .prog .line .pct{color:#666;font-size:13px}
+  .bar{height:10px;background:#F0F0F0;border-radius:99px;overflow:hidden}
+  .bar i{display:block;height:100%;background:#FFD100;border-radius:99px}
+  /* 柱状图（纯 CSS） */
+  .chart{display:flex;align-items:flex-end;gap:0;height:170px;padding-top:8px}
+  .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+  .col .v{font-size:12px;color:#666;margin-bottom:6px;font-weight:600}
+  .col .b{width:38px;background:#FFD100;border-radius:6px 6px 0 0}
+  .col .b.dim{background:#FFE873}
+  .col .w{font-size:12px;color:#999;margin-top:8px}
+  /* 表格 */
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{background:#FAFAFA;color:#666;font-weight:600;text-align:left;padding:11px 12px;border-bottom:1px solid #EEEEEE;font-size:13px}
+  td{padding:13px 12px;border-bottom:1px solid #EEEEEE;color:#333}
+  tr:last-child td{border-bottom:none}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  .tag{display:inline-block;font-size:12px;padding:3px 10px;border-radius:99px;font-weight:600}
+  .tag.done{background:#E6F7F0;color:#00B578}
+  .tag.doing{background:#FFF6D6;color:#8A6D00}
+  .tag.todo{background:#F0F0F0;color:#888}
+  .foot{font-size:12px;color:#BBB;text-align:center;margin-top:22px}
+  @media (max-width:760px){.kpis{grid-template-columns:repeat(2,1fr)}.row2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>月度做工看板</h1>
+      <div class="sub">美团民宿 · 商家拓展（示例数据）</div>
+    </div>
+    <div class="month"><span class="arrow">‹</span>2026 年 11 月<span class="arrow">›</span></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <!-- KPI 卡片行 -->
+  <div class="kpis">
+    <div class="kpi"><div class="name">本月新签商家</div><div class="num">18<small>家</small></div><div class="delta"><span class="up">▲ 12%</span> <span>环比上月</span></div></div>
+    <div class="kpi"><div class="name">新增上线房源</div><div class="num">126<small>套</small></div><div class="delta"><span class="up">▲ 8%</span> <span>环比上月</span></div></div>
+    <div class="kpi"><div class="name">客户拜访</div><div class="num">86<small>次</small></div><div class="delta"><span class="down">▼ 3%</span> <span>环比上月</span></div></div>
+    <div class="kpi"><div class="name">本月交易额</div><div class="num">42.6<small>万元</small></div><div class="delta"><span class="up">▲ 15%</span> <span>环比上月</span></div></div>
+  </div>
+
+  <!-- 进度 + 趋势 -->
+  <div class="row2">
+    <div class="card">
+      <h2>月度目标完成进度</h2>
+      <div class="prog"><div class="line"><b>新签商家</b><span class="pct">18 / 25 家 · 72%</span></div><div class="bar"><i style="width:72%"></i></div></div>
+      <div class="prog"><div class="line"><b>上线房源</b><span class="pct">126 / 150 套 · 84%</span></div><div class="bar"><i style="width:84%"></i></div></div>
+      <div class="prog"><div class="line"><b>客户拜访</b><span class="pct">86 / 90 次 · 95%</span></div><div class="bar"><i style="width:95%"></i></div></div>
+    </div>
+    <div class="card">
+      <h2>每周新签趋势<span class="note">单位：家</span></h2>
+      <div class="chart">
+        <div class="col"><div class="v">3</div><div class="b dim" style="height:52px"></div><div class="w">第 1 周</div></div>
+        <div class="col"><div class="v">5</div><div class="b dim" style="height:84px"></div><div class="w">第 2 周</div></div>
+        <div class="col"><div class="v">4</div><div class="b dim" style="height:68px"></div><div class="w">第 3 周</div></div>
+        <div class="col"><div class="v">6</div><div class="b" style="height:100px"></div><div class="w">第 4 周</div></div>
+        <div class="col"><div class="v">—</div><div class="b" style="height:14px"></div><div class="w">第 5 周</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 明细表 -->
+  <div class="card">
+    <h2>商家跟进明细</h2>
+    <table>
+      <tr><th>商家名称</th><th>类型</th><th>当前阶段</th><th class="num">房源数</th><th>预计上线</th><th>状态</th></tr>
+      <tr><td>青秀山云栖民宿</td><td>精品民宿</td><td>已签约</td><td class="num">12</td><td>11 月 28 日</td><td><span class="tag done">已上线</span></td></tr>
+      <tr><td>邕江湾江景公寓</td><td>公寓</td><td>资料审核</td><td class="num">26</td><td>12 月 03 日</td><td><span class="tag doing">跟进中</span></td></tr>
+      <tr><td>东盟商务区星野小筑</td><td>精品民宿</td><td>意向沟通</td><td class="num">8</td><td>12 月 10 日</td><td><span class="tag doing">跟进中</span></td></tr>
+      <tr><td>五象湖畔度假公寓</td><td>公寓</td><td>待拜访</td><td class="num">18</td><td>—</td><td><span class="tag todo">待拜访</span></td></tr>
+      <tr><td>中山路老街院子</td><td>客栈</td><td>已签约</td><td class="num">6</td><td>11 月 25 日</td><td><span class="tag done">已上线</span></td></tr>
+    </table>
+  </div>
+
+  <div class="foot">UI 参考页 · 美团风格规范示例（黄 #FFD100 / 卡片圆角 12px / 间距 16px）· 数据为示例，接入时替换为真实数据</div>
+</div>
+</body>
+</html>
