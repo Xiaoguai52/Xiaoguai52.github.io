@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>续费侦探 · 揪出偷偷扣钱的自动续费</title>
+<style>
+  :root{
+    --ink:#1c2340; --ink2:#4a5170; --muted:#8a90a8;
+    --bg:#f6f3ec; --card:#ffffff; --line:#e8e2d4;
+    --navy:#14213d; --gold:#e8a33d; --gold2:#f5c86e;
+    --red:#d9534f; --green:#2e9e62; --blue:#3a6fd8;
+    --radius:18px;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{font-size:16px}
+  body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;padding-bottom:110px}
+  .wrap{max-width:560px;margin:0 auto;padding:0 16px}
+
+  /* header */
+  header{background:linear-gradient(150deg,#0d1526 0%,#14213d 55%,#1d3260 100%);color:#fff;padding:30px 0 26px;border-radius:0 0 28px 28px;position:relative;overflow:hidden}
+  header::after{content:"";position:absolute;right:-40px;top:-40px;width:170px;height:170px;border:1.5px solid rgba(245,200,110,.35);border-radius:50%}
+  header::before{content:"";position:absolute;right:6px;top:6px;width:110px;height:110px;border:1.5px solid rgba(245,200,110,.22);border-radius:50%}
+  .badge{display:inline-block;font-size:11px;letter-spacing:2px;color:var(--gold2);border:1px solid rgba(245,200,110,.5);padding:4px 10px;border-radius:99px;margin-bottom:12px}
+  h1{font-size:30px;font-weight:800;letter-spacing:1px}
+  h1 .gold{color:var(--gold2)}
+  .sub{margin-top:8px;font-size:13.5px;color:rgba(255,255,255,.72);line-height:1.6;max-width:300px}
+  .hstats{display:flex;gap:10px;margin-top:18px;position:relative;z-index:1}
+  .hstat{flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:10px 12px}
+  .hstat b{display:block;font-size:19px;color:#fff;font-variant-numeric:tabular-nums}
+  .hstat span{font-size:11px;color:rgba(255,255,255,.55)}
+
+  /* chat */
+  .chat{margin-top:20px;display:flex;flex-direction:column;gap:10px}
+  .msg{display:flex;gap:9px;align-items:flex-start;animation:up .3s ease}
+  @keyframes up{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .ava{flex:none;width:34px;height:34px;border-radius:50%;background:var(--navy);color:var(--gold2);display:flex;align-items:center;justify-content:center;font-size:16px;border:2px solid var(--gold2)}
+  .bubble{background:var(--card);border:1px solid var(--line);border-radius:4px 16px 16px 16px;padding:11px 14px;font-size:14.5px;line-height:1.65;box-shadow:0 1px 3px rgba(20,33,61,.05);max-width:88%}
+  .bubble b{color:var(--navy)}
+
+  /* cards & forms */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-top:14px;box-shadow:0 2px 8px rgba(20,33,61,.05)}
+  .card h3{font-size:15px;margin-bottom:4px}
+  .card .hint{font-size:12.5px;color:var(--muted);line-height:1.6}
+  .cats{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .chip{border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:9px 14px;font-size:14px;color:var(--ink2);cursor:pointer;transition:.15s;user-select:none}
+  .chip:active{transform:scale(.96)}
+  .chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .chip.add{border-style:dashed;color:var(--muted)}
+
+  .form{margin-top:14px;border-top:1px dashed var(--line);padding-top:14px;display:none}
+  .form.open{display:block;animation:up .25s ease}
+  .fname{font-size:16px;font-weight:700;margin-bottom:10px}
+  .row{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .row label{font-size:13px;color:var(--ink2);width:64px;flex:none}
+  .amt{display:flex;align-items:center;gap:6px}
+  .amt input{width:96px;font-size:17px;padding:9px 10px;border:1.5px solid var(--line);border-radius:10px;font-variant-numeric:tabular-nums}
+  .seg{display:flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{border:0;background:#fff;padding:9px 14px;font-size:13.5px;color:var(--ink2);cursor:pointer}
+  .seg button.on{background:var(--navy);color:#fff}
+  .mini{display:flex;flex-wrap:wrap;gap:7px}
+  .mini .chip{padding:7px 12px;font-size:13px}
+  .dayin{width:64px;font-size:15px;padding:8px;border:1.5px solid var(--line);border-radius:10px}
+  .savebtn{margin-top:16px;width:100%;background:var(--gold);color:#231600;border:0;border-radius:12px;padding:13px;font-size:15.5px;font-weight:700;cursor:pointer}
+  .savebtn:active{transform:scale(.98)}
+
+  /* my list */
+  .myitem{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid #f0ebdd}
+  .myitem:last-child{border-bottom:0}
+  .myitem .nm{flex:1}
+  .myitem .nm b{font-size:14.5px;display:block}
+  .myitem .nm span{font-size:12px;color:var(--muted)}
+  .myitem .pr{font-size:14px;font-weight:700;color:var(--navy);font-variant-numeric:tabular-nums;text-align:right}
+  .myitem .pr span{display:block;font-size:11px;color:var(--muted);font-weight:400}
+  .del{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--muted);font-size:15px;cursor:pointer}
+
+  .bigbtn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));width:min(528px,calc(100% - 32px));background:var(--navy);color:#fff;border:0;border-radius:16px;padding:16px;font-size:16.5px;font-weight:700;cursor:pointer;box-shadow:0 10px 26px rgba(20,33,61,.35);z-index:20}
+  .bigbtn:active{transform:translateX(-50%) scale(.98)}
+  .bigbtn.goldb{background:var(--gold);color:#231600}
+
+  /* report */
+  #report{display:none}
+  .verdict{background:linear-gradient(150deg,#14213d,#1d3260);color:#fff;border-radius:var(--radius);padding:20px;margin-top:16px}
+  .verdict .t{font-size:13px;color:rgba(255,255,255,.6);letter-spacing:1px}
+  .verdict .big{font-size:34px;font-weight:800;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+  .verdict .big .gold{color:var(--gold2)}
+  .verdict p{font-size:13.5px;color:rgba(255,255,255,.75);line-height:1.65;margin-top:6px}
+  .zombie{border:1.5px solid #f3d9a4;background:#fffaf0;border-radius:var(--radius);padding:16px;margin-top:14px}
+  .zombie h3{color:#9a6a12}
+  .ritem{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:15px 16px;margin-top:12px}
+  .ritem .top{display:flex;align-items:baseline;gap:8px}
+  .ritem .top b{font-size:15.5px;flex:1}
+  .ritem .yp{font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums}
+  .tag{font-size:11px;padding:3px 8px;border-radius:99px;flex:none}
+  .tag.z{background:#fdecec;color:var(--red)}
+  .tag.k{background:#e7f4ec;color:var(--green)}
+  .ritem .meta{font-size:12.5px;color:var(--muted);margin-top:5px;line-height:1.6}
+  .steps{display:none;margin-top:11px;border-top:1px dashed var(--line);padding-top:11px}
+  .steps.open{display:block}
+  .steps ol{margin-left:18px;font-size:13.5px;line-height:1.9;color:var(--ink2)}
+  .rrow{display:flex;gap:8px;margin-top:12px}
+  .rrow button{flex:1;padding:11px;border-radius:11px;font-size:14px;cursor:pointer;border:1.5px solid var(--line);background:#fff;color:var(--ink)}
+  .rrow .done.on{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
+  .savedbar{display:none;background:#e7f4ec;border:1px solid #bfe3cd;color:#17603a;border-radius:14px;padding:13px 15px;margin-top:14px;font-size:14.5px;line-height:1.6}
+  .savedbar.show{display:block}
+  .foot{margin-top:26px;text-align:center;font-size:12px;color:var(--muted);line-height:1.8}
+  .backbtn{margin-top:16px;width:100%;padding:13px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-size:15px;cursor:pointer}
+  .empty{font-size:13.5px;color:var(--muted);text-align:center;padding:14px 0 4px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <span class="badge">智能体 · 生活好帮手</span>
+    <h1>续费<span class="gold">侦探</span></h1>
+    <p class="sub">帮你盘点每一个自动续费：一年到底被扣多少钱，哪些早就不用了还在偷偷扣——一个一个揪出来。</p>
+    <div class="hstats">
+      <div class="hstat"><b id="hs-count">0</b><span>已盘点的订阅</span></div>
+      <div class="hstat"><b id="hs-year">¥0</b><span>一年总扣费</span></div>
+      <div class="hstat"><b id="hs-save">¥0</b><span>可省下（每年）</span></div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="chat">
+    <div class="msg"><div class="ava">探</div><div class="bubble">你好，我是续费侦探 🕵️ 先从你<b>正在自动续费</b>的服务开始盘点：下面按分类点开，把你有的都加上，价格和周期都能改成你自己的。</div></div>
+    <div class="msg"><div class="ava">探</div><div class="bubble">盘完点最下面的<b>「开始体检」</b>，我会算出一年总账，并把「几乎没用还在扣钱」的僵尸订阅单独拎出来，附上每个的关闭步骤。</div></div>
+  </div>
+
+  <div id="intake">
+    <div class="card">
+      <h3>第一步 · 你有哪些自动续费？</h3>
+      <p class="hint">点分类展开，点服务名添加。列表里没有的，点「＋ 自定义」自己加。价格是常见价，以你的实际扣费为准。</p>
+      <div class="cats" id="cats"></div>
+      <div class="form" id="form"></div>
+    </div>
+
+    <div class="card">
+      <h3>我的订阅清单</h3>
+      <div id="mylist"><p class="empty">还没有添加，先从上面挑几个你正在用的吧</p></div>
+    </div>
+  </div>
+
+  <div id="report">
+    <div class="verdict">
+      <div class="t">体检结论</div>
+      <div class="big">一年被扣 <span class="gold" id="v-year">¥0</span></div>
+      <p id="v-line"></p>
+    </div>
+    <div class="savedbar" id="savedbar"></div>
+    <div id="zombiebox"></div>
+    <div id="allbox"></div>
+    <button class="backbtn" id="back">← 回去继续盘点</button>
+    <p class="foot">数据只存在你自己的手机浏览器里，不上传任何服务器。<br>关闭步骤按主流版本整理，个别版本菜单名称可能略有不同。</p>
+  </div>
+</div>
+
+<button class="bigbtn" id="cta">开始体检 · 看看一年被扣多少</button>
+
+<script>
+const CATS = {
+  "视频会员":[["腾讯视频 VIP",25],["爱奇艺 VIP",25],["优酷 VIP",25],["芒果TV 会员",25],["哔哩哔哩 大会员",25],["咪咕视频",18],["搜狐视频",20]],
+  "音乐有声":[["网易云音乐 黑胶VIP",15],["QQ音乐 绿钻",15],["酷狗音乐 豪华VIP",15],["Apple Music",11],["喜马拉雅 VIP",18],["得到",29]],
+  "网盘云存储":[["百度网盘 SVIP",25],["夸克网盘 会员",25],["阿里云盘 会员",18],["iCloud+",6],["迅雷 会员",15],["115 网盘",25]],
+  "办公软件":[["WPS 超级会员",25],["Microsoft 365",39],["腾讯文档 会员",18],["石墨文档",18],["印象笔记",18],["剪映 会员",25]],
+  "购物生活":[["京东 PLUS",8],["淘宝 88VIP",7],["美团 会员",15],["饿了么 会员",15],["盒马 会员",18],["滴滴 会员",15]],
+  "运动阅读":[["Keep 会员",19],["咕咚 会员",15],["知乎 盐选会员",19],["微信读书",19],["起点读书",20],["樊登读书",27]]
+};
+const CHANNELS = ["支付宝","微信","App Store","银行卡","官网/其他"];
+const CHANNEL_STEPS = {
+  "支付宝":["打开支付宝 → 我的 → 右上角设置（齿轮）","进入「支付设置」→「免密支付 / 自动扣款」","找到对应服务，点「关闭服务」并确认"],
+  "微信":["打开微信 → 我 → 服务 → 钱包","进入「支付设置」→「自动续费」","找到对应服务，点「关闭扣费服务」并确认"],
+  "App Store":["打开 iPhone「设置」→ 点最上方你的头像","进入「订阅」，找到对应项目","点「取消订阅」并确认（取消后用到期日仍可用）"],
+  "银行卡":["先在对应服务的 App / 官网里关闭自动续费","再打开银行 App，检查「快捷支付 / 代扣」授权里是否还留着该商户","仍有授权的，直接解约更保险"],
+  "官网/其他":["登录对应服务的官网或 App → 账户 / 会员中心","找到「自动续费管理」，关闭续费开关","截图保存关闭成功的页面，以防扯皮"]
+};
+const USES = [["天天用","keep"],["偶尔用","mid"],["几乎没用","zombie"],["忘了还有这个","zombie"]];
+
+let subs = JSON.parse(localStorage.getItem("xfdt_subs")||"[]");
+let curCat=null, draft=null;
+
+const $=id=>document.getElementById(id);
+const money=n=>"¥"+(Math.round(n*100)/100).toLocaleString("zh-CN");
+function yearly(s){return s.cycle==="month"?s.price*12:s.price}
+function saveAll(){localStorage.setItem("xfdt_subs",JSON.stringify(subs))}
+
+function renderCats(){
+  const box=$("cats"); box.innerHTML="";
+  Object.keys(CATS).forEach(c=>{
+    const d=document.createElement("div");
+    d.className="chip"+(curCat===c?" on":""); d.textContent=c;
+    d.onclick=()=>{curCat=curCat===c?null:c; draft=null; renderCats(); renderForm();};
+    box.appendChild(d);
+  });
+  const add=document.createElement("div");
+  add.className="chip add"; add.textContent="＋ 自定义";
+  add.onclick=()=>{curCat=null; draft={name:"",price:0,cycle:"month",channel:"支付宝",use:"mid",useLabel:"偶尔用",day:1,custom:true}; renderCats(); renderForm();};
+  box.appendChild(add);
+  if(curCat){
+    CATS[curCat].forEach(([name,price])=>{
+      const d=document.createElement("div");
+      d.className="chip"; d.textContent=name+" · "+price+"元/月起";
+      d.onclick=()=>{draft={name,price,cycle:"month",channel:"支付宝",use:"mid",useLabel:"偶尔用",day:1}; renderForm();};
+      box.appendChild(d);
+    });
+  }
+}
+function capture(){
+  if(!draft) return;
+  const n=document.getElementById("f-name"); if(n) draft.name=n.value;
+  const p=document.getElementById("f-price"); if(p&&p.value!=="") draft.price=parseFloat(p.value);
+  const d=document.getElementById("f-day"); if(d&&d.value!=="") draft.day=parseInt(d.value)||draft.day;
+}
+function renderForm(){
+  const f=$("form");
+  if(!draft){f.className="form"; f.innerHTML=""; return;}
+  f.className="form open";
+  f.innerHTML=`
+    <div class="fname">${draft.custom?'<input id="f-name" placeholder="服务名称，如：某某会员" style="width:100%;font-size:16px;padding:9px 10px;border:1.5px solid var(--line);border-radius:10px">':draft.name}</div>
+    <div class="row"><label>每次扣费</label>
+      <div class="amt">¥<input id="f-price" type="number" inputmode="decimal" value="${draft.price||""}"></div>
+      <div class="seg">
+        <button id="f-m" class="${draft.cycle==="month"?"on":""}">每月</button>
+        <button id="f-y" class="${draft.cycle==="year"?"on":""}">每年</button>
+      </div>
+    </div>
+    <div class="row"><label>扣费渠道</label><div class="mini" id="f-ch"></div></div>
+    <div class="row"><label>还在用吗</label><div class="mini" id="f-use"></div></div>
+    <div class="row" id="f-dayrow"><label>每月扣费日</label><input class="dayin" id="f-day" type="number" min="1" max="28" value="${draft.day||1}"> 号</div>
+    <button class="savebtn" id="f-save">加进我的清单</button>`;
+  $("f-m").onclick=()=>{capture();draft.cycle="month";renderForm()};
+  $("f-y").onclick=()=>{capture();draft.cycle="year";renderForm()};
+  $("f-dayrow").style.display=draft.cycle==="month"?"flex":"none";
+  const ch=$("f-ch");
+  CHANNELS.forEach(c=>{const d=document.createElement("div");d.className="chip"+(draft.channel===c?" on":"");d.textContent=c;d.onclick=()=>{capture();draft.channel=c;renderForm()};ch.appendChild(d)});
+  const us=$("f-use");
+  USES.forEach(([t,v])=>{const d=document.createElement("div");d.className="chip"+(draft.useLabel===t?" on":"");d.textContent=t;d.onclick=()=>{capture();draft.use=v;draft.useLabel=t;renderForm()};us.appendChild(d)});
+  const ni=$("f-name"); if(ni) ni.value=draft.name||"";
+  $("f-save").onclick=()=>{
+    const name=draft.custom?$("f-name").value.trim():draft.name;
+    const price=parseFloat($("f-price").value);
+    if(!name){alert("先填一下服务名称");return}
+    if(!(price>0)){alert("填一下每次扣费金额");return}
+    const day=Math.min(28,Math.max(1,parseInt($("f-day")&&$("f-day").value)||1));
+    subs.push({name,price,cycle:draft.cycle,channel:draft.channel,use:draft.use,useLabel:draft.useLabel||"偶尔用",day,done:false});
+    draft=null; saveAll(); renderForm(); renderMine(); renderHead();
+  };
+}
+function renderMine(){
+  const box=$("mylist");
+  if(!subs.length){box.innerHTML='<p class="empty">还没有添加，先从上面挑几个你正在用的吧</p>';return}
+  box.innerHTML="";
+  subs.forEach((s,i)=>{
+    const d=document.createElement("div"); d.className="myitem";
+    d.innerHTML=`<div class="nm"><b>${s.name}</b><span>${s.channel} 扣费 · 使用情况：${s.useLabel||""}</span></div>
+      <div class="pr">${money(s.price)}<span>/${s.cycle==="month"?"月":"年"} · 年约 ${money(yearly(s))}</span></div>`;
+    const del=document.createElement("button"); del.className="del"; del.textContent="×";
+    del.onclick=()=>{subs.splice(i,1);saveAll();renderMine();renderHead()};
+    d.appendChild(del); box.appendChild(d);
+  });
+}
+function renderHead(){
+  $("hs-count").textContent=subs.length;
+  $("hs-year").textContent=money(subs.reduce((a,s)=>a+yearly(s),0));
+  $("hs-save").textContent=money(subs.filter(s=>s.use==="zombie").reduce((a,s)=>a+yearly(s),0));
+}
+function stepsFor(s){
+  const base=(CHANNEL_STEPS[s.channel]||CHANNEL_STEPS["官网/其他"]).slice();
+  return base;
+}
+function renderReport(){
+  const total=subs.reduce((a,s)=>a+yearly(s),0);
+  const zombies=subs.filter(s=>s.use==="zombie");
+  const zsum=zombies.reduce((a,s)=>a+yearly(s),0);
+  $("v-year").textContent=money(total);
+  $("v-line").textContent = subs.length
+    ? `你一共 ${subs.length} 个自动续费，平均每月 ${money(total/12)}。${zombies.length?`其中 ${zombies.length} 个你已经几乎不用了，还在每年扣你 ${money(zsum)}——这部分是今天最值得处理掉的。`:"暂时没发现僵尸订阅，保持得不错，记得每隔几个月再来盘一次。"}`
+    : "你还没有添加任何订阅，回去先盘点一遍再来体检。";
+  const zb=$("zombiebox");
+  if(zombies.length){
+    zb.innerHTML=`<div class="zombie"><h3>🧟 僵尸订阅 · ${zombies.length} 个</h3><p class="hint" style="margin-top:4px">这些你标记为「几乎没用 / 忘了还有这个」，合计每年 ${money(zsum)}。逐个点开步骤关掉，关好一个勾一个。</p></div>`;
+  } else zb.innerHTML="";
+  const ab=$("allbox"); ab.innerHTML = subs.length?'<div class="card" style="padding:6px 16px 10px"><h3 style="padding-top:10px">全部订阅 · 按年花费从高到低</h3><div id="rlist"></div></div>':"";
+  const list=[...subs].sort((a,b)=>yearly(b)-yearly(a));
+  const rl=$("rlist");
+  if(rl){
+    list.forEach(s=>{
+      const idx=subs.indexOf(s);
+      const d=document.createElement("div"); d.className="ritem"; d.style.marginTop="10px";
+      const isZ=s.use==="zombie";
+      d.innerHTML=`<div class="top"><b>${s.name}</b><span class="tag ${isZ?"z":"k"}">${isZ?"僵尸订阅":s.useLabel||"在用"}</span><span class="yp">${money(yearly(s))}/年</span></div>
+        <div class="meta">${money(s.price)} / ${s.cycle==="month"?"月":"年"} · ${s.channel}扣费${s.cycle==="month"?` · 每月 ${s.day} 号`:""} · 使用情况：${s.useLabel||""}</div>
+        <div class="steps" id="st-${idx}"><ol>${stepsFor(s).map(x=>`<li>${x}</li>`).join("")}</ol></div>
+        <div class="rrow"><button data-act="steps">看关闭步骤</button><button data-act="done" class="done ${s.done?"on":""}">${s.done?"✓ 已关闭":"标记已关闭"}</button></div>`;
+      d.querySelector('[data-act="steps"]').onclick=e=>{const st=$("st-"+idx);st.classList.toggle("open");e.target.textContent=st.classList.contains("open")?"收起步骤":"看关闭步骤"};
+      d.querySelector('[data-act="done"]').onclick=()=>{subs[idx].done=!subs[idx].done;saveAll();renderReport();renderHead()};
+      rl.appendChild(d);
+    });
+  }
+  const doneSave=subs.filter(s=>s.done).reduce((a,s)=>a+yearly(s),0);
+  const sb=$("savedbar");
+  if(doneSave>0){sb.className="savedbar show";sb.innerHTML=`🎉 你已经关掉了 <b>${money(doneSave)}/年</b> 的自动续费。省下来的钱，够给自己加顿好的了。`}
+  else sb.className="savedbar";
+}
+$("cta").onclick=()=>{
+  if(!subs.length){alert("先添加几个你正在自动续费的服务，再来体检");return}
+  $("intake").style.display="none"; $("report").style.display="block";
+  $("cta").style.display="none"; renderReport(); window.scrollTo({top:0,behavior:"smooth"});
+};
+$("back").onclick=()=>{
+  $("report").style.display="none"; $("intake").style.display="block";
+  $("cta").style.display="block"; window.scrollTo({top:0,behavior:"smooth"});
+};
+renderCats(); renderMine(); renderHead();
+</script>
+</body>
+</html>
