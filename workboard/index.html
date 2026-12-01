@@ -3,32 +3,28 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>月度做工看板 · 美团风格 UI 参考</title>
+<title>月度做工看板 · 美团风格（可直接抄的功能版）</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:#F5F5F5;color:#333;-webkit-font-smoothing:antialiased}
   .wrap{max-width:1080px;margin:0 auto;padding:0 24px 40px}
-  /* 顶部黄栏 */
   header{background:#FFD100;padding:20px 0 18px;margin-bottom:20px}
   header .wrap{padding-bottom:0;display:flex;align-items:flex-end;justify-content:space-between}
   h1{font-size:24px;color:#111;font-weight:800;letter-spacing:.5px}
   .sub{font-size:13px;color:rgba(17,17,17,.62);margin-top:5px}
-  .month{display:flex;align-items:center;gap:10px;font-size:14px;color:#111;font-weight:600}
-  .month .arrow{width:28px;height:28px;border-radius:8px;background:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;font-size:15px}
-  /* 卡片通用 */
+  .month{display:flex;align-items:center;gap:10px;font-size:15px;color:#111;font-weight:700}
+  .month button{width:30px;height:30px;border:none;border-radius:8px;background:rgba(255,255,255,.55);font-size:16px;cursor:pointer;color:#111}
+  .month button:active{background:rgba(255,255,255,.9)}
   .card{background:#fff;border:1px solid #EEEEEE;border-radius:12px;padding:20px}
   .card h2{font-size:16px;color:#111;font-weight:700;margin-bottom:16px}
   .card h2 .note{font-size:12px;color:#999;font-weight:400;margin-left:8px}
-  /* KPI 行 */
   .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px}
   .kpi{background:#fff;border:1px solid #EEEEEE;border-radius:12px;padding:18px 20px}
   .kpi .name{font-size:13px;color:#999;margin-bottom:8px}
   .kpi .num{font-size:30px;font-weight:800;color:#111;line-height:1.1}
   .kpi .num small{font-size:14px;font-weight:600;color:#666;margin-left:2px}
-  .kpi .delta{font-size:12px;margin-top:8px}
+  .kpi .delta{font-size:12px;margin-top:8px;color:#999}
   .up{color:#00B578}.down{color:#FF4D4F}
-  .kpi .delta span{color:#999}
-  /* 第二行 */
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
   .prog{margin-bottom:18px}
   .prog:last-child{margin-bottom:2px}
@@ -36,26 +32,35 @@
   .prog .line b{color:#111}
   .prog .line .pct{color:#666;font-size:13px}
   .bar{height:10px;background:#F0F0F0;border-radius:99px;overflow:hidden}
-  .bar i{display:block;height:100%;background:#FFD100;border-radius:99px}
-  /* 柱状图（纯 CSS） */
-  .chart{display:flex;align-items:flex-end;gap:0;height:170px;padding-top:8px}
+  .bar i{display:block;height:100%;background:#FFD100;border-radius:99px;transition:width .4s}
+  .chart{display:flex;align-items:flex-end;height:170px;padding-top:8px}
   .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
   .col .v{font-size:12px;color:#666;margin-bottom:6px;font-weight:600}
   .col .b{width:38px;background:#FFD100;border-radius:6px 6px 0 0}
   .col .b.dim{background:#FFE873}
   .col .w{font-size:12px;color:#999;margin-top:8px}
-  /* 表格 */
+  .chips{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+  .chip{border:1px solid #E5E5E5;background:#fff;color:#666;border-radius:99px;padding:6px 14px;font-size:13px;cursor:pointer}
+  .chip.on{background:#FFD100;border-color:#FFD100;color:#111;font-weight:700}
   table{width:100%;border-collapse:collapse;font-size:14px}
   th{background:#FAFAFA;color:#666;font-weight:600;text-align:left;padding:11px 12px;border-bottom:1px solid #EEEEEE;font-size:13px}
-  td{padding:13px 12px;border-bottom:1px solid #EEEEEE;color:#333}
+  td{padding:13px 12px;border-bottom:1px solid #EEEEEE}
   tr:last-child td{border-bottom:none}
   td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   .tag{display:inline-block;font-size:12px;padding:3px 10px;border-radius:99px;font-weight:600}
   .tag.done{background:#E6F7F0;color:#00B578}
   .tag.doing{background:#FFF6D6;color:#8A6D00}
   .tag.todo{background:#F0F0F0;color:#888}
+  .del{border:none;background:none;color:#CCC;font-size:16px;cursor:pointer;padding:2px 6px}
+  .del:hover{color:#FF4D4F}
+  .addform{display:grid;grid-template-columns:1.6fr .9fr .9fr .6fr .9fr .9fr auto;gap:8px;margin-top:16px}
+  .addform input,.addform select{font-size:13px;padding:9px 10px;border:1px solid #E5E5E5;border-radius:8px;background:#fff;color:#333;width:100%}
+  .addbtn{background:#FFD100;border:none;border-radius:8px;padding:9px 16px;font-size:13px;font-weight:700;color:#111;cursor:pointer;white-space:nowrap}
+  .addbtn:active{filter:brightness(.95)}
+  .reset{float:right;font-size:12px;color:#BBB;background:none;border:none;cursor:pointer;font-weight:400}
+  .empty{font-size:13px;color:#999;text-align:center;padding:18px 0 6px}
   .foot{font-size:12px;color:#BBB;text-align:center;margin-top:22px}
-  @media (max-width:760px){.kpis{grid-template-columns:repeat(2,1fr)}.row2{grid-template-columns:1fr}}
+  @media (max-width:760px){.kpis{grid-template-columns:repeat(2,1fr)}.row2{grid-template-columns:1fr}.addform{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
@@ -63,55 +68,139 @@
   <div class="wrap">
     <div>
       <h1>月度做工看板</h1>
-      <div class="sub">美团民宿 · 商家拓展（示例数据）</div>
+      <div class="sub">美团民宿 · 商家拓展（示例数据，可替换）</div>
     </div>
-    <div class="month"><span class="arrow">‹</span>2026 年 11 月<span class="arrow">›</span></div>
+    <div class="month"><button id="prevM">‹</button><span id="mLabel"></span><button id="nextM">›</button></div>
   </div>
 </header>
 
 <div class="wrap">
-  <!-- KPI 卡片行 -->
-  <div class="kpis">
-    <div class="kpi"><div class="name">本月新签商家</div><div class="num">18<small>家</small></div><div class="delta"><span class="up">▲ 12%</span> <span>环比上月</span></div></div>
-    <div class="kpi"><div class="name">新增上线房源</div><div class="num">126<small>套</small></div><div class="delta"><span class="up">▲ 8%</span> <span>环比上月</span></div></div>
-    <div class="kpi"><div class="name">客户拜访</div><div class="num">86<small>次</small></div><div class="delta"><span class="down">▼ 3%</span> <span>环比上月</span></div></div>
-    <div class="kpi"><div class="name">本月交易额</div><div class="num">42.6<small>万元</small></div><div class="delta"><span class="up">▲ 15%</span> <span>环比上月</span></div></div>
-  </div>
+  <div class="kpis" id="kpis"></div>
 
-  <!-- 进度 + 趋势 -->
   <div class="row2">
     <div class="card">
       <h2>月度目标完成进度</h2>
-      <div class="prog"><div class="line"><b>新签商家</b><span class="pct">18 / 25 家 · 72%</span></div><div class="bar"><i style="width:72%"></i></div></div>
-      <div class="prog"><div class="line"><b>上线房源</b><span class="pct">126 / 150 套 · 84%</span></div><div class="bar"><i style="width:84%"></i></div></div>
-      <div class="prog"><div class="line"><b>客户拜访</b><span class="pct">86 / 90 次 · 95%</span></div><div class="bar"><i style="width:95%"></i></div></div>
+      <div id="progs"></div>
     </div>
     <div class="card">
       <h2>每周新签趋势<span class="note">单位：家</span></h2>
-      <div class="chart">
-        <div class="col"><div class="v">3</div><div class="b dim" style="height:52px"></div><div class="w">第 1 周</div></div>
-        <div class="col"><div class="v">5</div><div class="b dim" style="height:84px"></div><div class="w">第 2 周</div></div>
-        <div class="col"><div class="v">4</div><div class="b dim" style="height:68px"></div><div class="w">第 3 周</div></div>
-        <div class="col"><div class="v">6</div><div class="b" style="height:100px"></div><div class="w">第 4 周</div></div>
-        <div class="col"><div class="v">—</div><div class="b" style="height:14px"></div><div class="w">第 5 周</div></div>
-      </div>
+      <div class="chart" id="chart"></div>
     </div>
   </div>
 
-  <!-- 明细表 -->
   <div class="card">
-    <h2>商家跟进明细</h2>
+    <h2>商家跟进明细<button class="reset" id="resetBtn">恢复示例数据</button></h2>
+    <div class="chips" id="filters">
+      <button class="chip on" data-f="all">全部</button>
+      <button class="chip" data-f="done">已上线</button>
+      <button class="chip" data-f="doing">跟进中</button>
+      <button class="chip" data-f="todo">待拜访</button>
+    </div>
     <table>
-      <tr><th>商家名称</th><th>类型</th><th>当前阶段</th><th class="num">房源数</th><th>预计上线</th><th>状态</th></tr>
-      <tr><td>青秀山云栖民宿</td><td>精品民宿</td><td>已签约</td><td class="num">12</td><td>11 月 28 日</td><td><span class="tag done">已上线</span></td></tr>
-      <tr><td>邕江湾江景公寓</td><td>公寓</td><td>资料审核</td><td class="num">26</td><td>12 月 03 日</td><td><span class="tag doing">跟进中</span></td></tr>
-      <tr><td>东盟商务区星野小筑</td><td>精品民宿</td><td>意向沟通</td><td class="num">8</td><td>12 月 10 日</td><td><span class="tag doing">跟进中</span></td></tr>
-      <tr><td>五象湖畔度假公寓</td><td>公寓</td><td>待拜访</td><td class="num">18</td><td>—</td><td><span class="tag todo">待拜访</span></td></tr>
-      <tr><td>中山路老街院子</td><td>客栈</td><td>已签约</td><td class="num">6</td><td>11 月 25 日</td><td><span class="tag done">已上线</span></td></tr>
+      <thead><tr><th>商家名称</th><th>类型</th><th>当前阶段</th><th class="num">房源数</th><th>预计上线</th><th>状态</th><th></th></tr></thead>
+      <tbody id="tbody"></tbody>
     </table>
+    <p class="empty" id="emptyTip" style="display:none">这个状态下还没有商家</p>
+    <div class="addform">
+      <input id="f-name" placeholder="商家名称">
+      <select id="f-type"><option>精品民宿</option><option>公寓</option><option>客栈</option><option>酒店</option></select>
+      <select id="f-stage"><option>意向沟通</option><option>资料审核</option><option>已签约</option><option>待拜访</option></select>
+      <input id="f-rooms" type="number" min="0" placeholder="房源数">
+      <input id="f-date" placeholder="预计上线 如 12月03日">
+      <select id="f-status"><option value="doing">跟进中</option><option value="done">已上线</option><option value="todo">待拜访</option></select>
+      <button class="addbtn" id="addBtn">＋ 添加</button>
+    </div>
   </div>
 
-  <div class="foot">UI 参考页 · 美团风格规范示例（黄 #FFD100 / 卡片圆角 12px / 间距 16px）· 数据为示例，接入时替换为真实数据</div>
+  <div class="foot">功能版 UI 参考 · 月份可切换 / 环比自动算 / 明细可增删（存浏览器本地）· 数据为示例，接入时替换 DATA 即可</div>
 </div>
+
+<script>
+/* ============ 数据层：换成真实数据时只改这里 ============ */
+/* 每月一条：sign 新签商家数, rooms 上线房源数, visits 拜访次数, gmv 交易额(万元),
+   targets 月度目标, weekly 每周新签数, merchants 商家明细 */
+const DATA = {
+  "2026-10": { sign:16, rooms:117, visits:89, gmv:37.0,
+    targets:{sign:22, rooms:140, visits:90}, weekly:[3,4,4,5,0],
+    merchants:[
+      {name:"南湖公园湖景民宿", type:"精品民宿", stage:"已签约", rooms:10, date:"10月20日", status:"done"},
+      {name:"航洋城城市公寓", type:"公寓", stage:"资料审核", rooms:22, date:"11月02日", status:"doing"}
+    ]},
+  "2026-11": { sign:18, rooms:126, visits:86, gmv:42.6,
+    targets:{sign:25, rooms:150, visits:90}, weekly:[3,5,4,6,0],
+    merchants:[
+      {name:"青秀山云栖民宿", type:"精品民宿", stage:"已签约", rooms:12, date:"11月28日", status:"done"},
+      {name:"邕江湾江景公寓", type:"公寓", stage:"资料审核", rooms:26, date:"12月03日", status:"doing"},
+      {name:"东盟商务区星野小筑", type:"精品民宿", stage:"意向沟通", rooms:8, date:"12月10日", status:"doing"},
+      {name:"五象湖畔度假公寓", type:"公寓", stage:"待拜访", rooms:18, date:"—", status:"todo"},
+      {name:"中山路老街院子", type:"客栈", stage:"已签约", rooms:6, date:"11月25日", status:"done"}
+    ]},
+  "2026-12": { sign:2, rooms:9, visits:11, gmv:5.2,
+    targets:{sign:26, rooms:160, visits:95}, weekly:[2,0,0,0,0],
+    merchants:[
+      {name:"邕江湾江景公寓", type:"公寓", stage:"已签约", rooms:26, date:"12月03日", status:"doing"}
+    ]}
+};
+const MONTHS = Object.keys(DATA).sort();
+const TAG = {done:["done","已上线"], doing:["doing","跟进中"], todo:["todo","待拜访"]};
+
+/* ============ 状态：当前月份 + 本地保存的明细修改 ============ */
+let cur = "2026-11", filter = "all";
+function merchantsOf(m){
+  try{ const saved = localStorage.getItem("wb-"+m); if(saved) return JSON.parse(saved); }catch(e){}
+  return JSON.parse(JSON.stringify(DATA[m].merchants));
+}
+function saveMerchants(m, list){ try{ localStorage.setItem("wb-"+m, JSON.stringify(list)); }catch(e){} }
+let merchants = merchantsOf(cur);
+
+const $ = id => document.getElementById(id);
+function delta(now, prev){ if(prev==null) return '<span>—</span>'; const d = Math.round((now-prev)/prev*100);
+  return d>=0 ? `<span class="up">▲ ${d}%</span> 环比上月` : `<span class="down">▼ ${Math.abs(d)}%</span> 环比上月`; }
+
+function render(){
+  const d = DATA[cur], idx = MONTHS.indexOf(cur), p = idx>0 ? DATA[MONTHS[idx-1]] : null;
+  const [y, mo] = cur.split("-");
+  $("mLabel").textContent = `${y} 年 ${parseInt(mo)} 月`;
+  $("prevM").disabled = idx<=0; $("nextM").disabled = idx>=MONTHS.length-1;
+  $("prevM").style.opacity = idx<=0 ? .35 : 1; $("nextM").style.opacity = idx>=MONTHS.length-1 ? .35 : 1;
+
+  const signed = merchants.filter(x=>x.status==="done").length;
+  $("kpis").innerHTML = [
+    ["本月新签商家", d.sign, "家", p && p.sign],
+    ["新增上线房源", d.rooms, "套", p && p.rooms],
+    ["客户拜访", d.visits, "次", p && p.visits],
+    ["本月交易额", d.gmv, "万元", p && p.gmv]
+  ].map(([n,v,u,pv])=>`<div class="kpi"><div class="name">${n}</div><div class="num">${v}<small>${u}</small></div><div class="delta">${delta(v, pv==null?null:pv)}</div></div>`).join("");
+
+  const rows = [["新签商家", d.sign, d.targets.sign, "家"],["上线房源", d.rooms, d.targets.rooms, "套"],["客户拜访", d.visits, d.targets.visits, "次"]];
+  $("progs").innerHTML = rows.map(([n,v,t,u])=>{ const pct = Math.min(100, Math.round(v/t*100));
+    return `<div class="prog"><div class="line"><b>${n}</b><span class="pct">${v} / ${t} ${u} · ${pct}%</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>`; }).join("");
+
+  const max = Math.max(...d.weekly, 1);
+  $("chart").innerHTML = d.weekly.map((v,i)=>`<div class="col"><div class="v">${v||"—"}</div><div class="b ${i<3?"dim":""}" style="height:${Math.max(6, v/max*100)}px"></div><div class="w">第 ${i+1} 周</div></div>`).join("");
+
+  const list = merchants.filter(x=>filter==="all" || x.status===filter);
+  $("tbody").innerHTML = list.map(x=>{ const gi = merchants.indexOf(x); const [cls, label] = TAG[x.status];
+    return `<tr><td>${x.name}</td><td>${x.type}</td><td>${x.stage}</td><td class="num">${x.rooms}</td><td>${x.date}</td><td><span class="tag ${cls}">${label}</span></td><td><button class="del" data-i="${gi}" title="删除">×</button></td></tr>`; }).join("");
+  $("emptyTip").style.display = list.length ? "none" : "block";
+  document.querySelectorAll("#tbody .del").forEach(b=>b.onclick = ()=>{ merchants.splice(+b.dataset.i,1); saveMerchants(cur, merchants); render(); });
+}
+
+$("prevM").onclick = ()=>{ const i = MONTHS.indexOf(cur); if(i>0){ cur = MONTHS[i-1]; merchants = merchantsOf(cur); render(); } };
+$("nextM").onclick = ()=>{ const i = MONTHS.indexOf(cur); if(i<MONTHS.length-1){ cur = MONTHS[i+1]; merchants = merchantsOf(cur); render(); } };
+$("filters").onclick = e=>{ const b = e.target.closest(".chip"); if(!b) return;
+  document.querySelectorAll("#filters .chip").forEach(c=>c.classList.remove("on")); b.classList.add("on"); filter = b.dataset.f; render(); };
+$("addBtn").onclick = ()=>{
+  const name = $("f-name").value.trim(); if(!name){ $("f-name").focus(); return; }
+  merchants.push({ name, type:$("f-type").value, stage:$("f-stage").value,
+    rooms: parseInt($("f-rooms").value)||0, date: $("f-date").value.trim()||"—", status:$("f-status").value });
+  saveMerchants(cur, merchants);
+  $("f-name").value = ""; $("f-rooms").value = ""; $("f-date").value = "";
+  render();
+};
+$("resetBtn").onclick = ()=>{ try{ localStorage.removeItem("wb-"+cur); }catch(e){} merchants = merchantsOf(cur); render(); };
+
+render();
+</script>
 </body>
 </html>
