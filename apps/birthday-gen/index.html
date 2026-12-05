@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>生日祝福网页生成器</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root{
+    --bg:#08070f; --panel:#12101f; --panel2:#17142a; --line:#2a2547;
+    --text:#f2eefc; --muted:#a79fd0; --accent:#a78bfa; --accent2:#7c3aed;
+  }
+  body{
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:
+      radial-gradient(720px 480px at 85% -10%, rgba(124,58,237,.28), transparent 60%),
+      radial-gradient(640px 420px at -10% 110%, rgba(167,139,250,.14), transparent 60%),
+      var(--bg);
+    color:var(--text); min-height:100vh;
+  }
+  .wrap{ max-width:1180px; margin:0 auto; padding:28px 18px 48px; }
+  header{ text-align:center; padding:14px 0 26px; }
+  header .kicker{ letter-spacing:.35em; font-size:12px; color:var(--accent); }
+  header h1{ font-size:clamp(28px,5vw,42px); font-weight:800; margin-top:10px; }
+  header p{ color:var(--muted); margin-top:10px; font-size:14px; line-height:1.7; }
+  .layout{ display:grid; grid-template-columns:400px 1fr; gap:20px; align-items:start; }
+  @media (max-width:860px){ .layout{ grid-template-columns:1fr; } }
+  .card{
+    background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line); border-radius:18px; padding:22px;
+    box-shadow:0 24px 60px rgba(0,0,0,.5);
+  }
+  .card h2{ font-size:16px; margin-bottom:16px; }
+  .field{ margin-bottom:16px; }
+  .field label{ display:block; font-size:13px; color:var(--muted); margin-bottom:7px; }
+  .field input[type=text], .field input[type=date], .field textarea{
+    width:100%; background:#0c0a18; border:1px solid var(--line); border-radius:10px;
+    color:var(--text); padding:11px 12px; font-size:15px; outline:none; font-family:inherit;
+  }
+  .field textarea{ min-height:120px; resize:vertical; line-height:1.7; }
+  .field input:focus, .field textarea:focus{ border-color:var(--accent); }
+  .themes{ display:flex; gap:8px; }
+  .themes label{
+    flex:1; text-align:center; padding:10px 4px; border:1px solid var(--line);
+    border-radius:10px; cursor:pointer; font-size:13px; color:var(--muted); margin:0;
+  }
+  .themes input{ display:none; }
+  .themes label:has(input:checked){ color:#fff; border-color:var(--accent); background:rgba(124,58,237,.18); }
+  .swatch{ display:block; width:22px; height:22px; border-radius:50%; margin:0 auto 6px; }
+  .hint{ font-size:12px; color:var(--muted); margin-top:6px; line-height:1.6; }
+  .btns{ display:flex; gap:10px; margin-top:6px; }
+  button{
+    flex:1; border:0; border-radius:12px; padding:14px 10px; font-size:15px;
+    font-weight:700; cursor:pointer; font-family:inherit;
+  }
+  #genBtn{ background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff;
+    box-shadow:0 10px 26px rgba(124,58,237,.4); }
+  #dlBtn{ background:#221d3d; color:var(--text); border:1px solid var(--line); }
+  #dlBtn:disabled{ opacity:.45; cursor:not-allowed; }
+  .previewHead{ display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+  .previewHead h2{ font-size:16px; }
+  .previewHead span{ font-size:12px; color:var(--muted); }
+  .frameWrap{
+    border-radius:14px; overflow:hidden; border:1px solid var(--line);
+    background:#000; height:660px;
+  }
+  @media (max-width:860px){ .frameWrap{ height:600px; } }
+  iframe{ width:100%; height:100%; border:0; display:block; }
+  .empty{
+    height:100%; display:flex; align-items:center; justify-content:center;
+    color:var(--muted); font-size:14px; text-align:center; padding:20px; line-height:1.8;
+  }
+  footer{ text-align:center; color:var(--muted); font-size:12px; margin-top:26px; line-height:1.8; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="kicker">BIRTHDAY PAGE MAKER</div>
+    <h1>生日祝福网页生成器</h1>
+    <p>填几个字，生成一页只属于 TA 的生日祝福网页。<br>导出成 HTML 文件发给对方，点开就是成品，不用联网、不用装任何东西。</p>
+  </header>
+
+  <div class="layout">
+    <section class="card">
+      <h2>填写祝福信息</h2>
+      <div class="field">
+        <label for="fName">寿星的名字</label>
+        <input type="text" id="fName" placeholder="比如：小雨" maxlength="20">
+      </div>
+      <div class="field">
+        <label for="fMsg">祝福语</label>
+        <textarea id="fMsg">又陪你走过了一年。
+
+想把最好的祝福都给你：新的一岁，平安、健康、自由，想做的事都能慢慢实现，想见的人都在身边。
+
+如果许愿真的有用，我希望你这一岁的每一天，都比去年更开心一点。
+
+生日快乐，我最亲爱的你。</textarea>
+      </div>
+      <div class="field">
+        <label for="fFrom">送祝福的人（落款）</label>
+        <input type="text" id="fFrom" placeholder="比如：一直陪着你的我" maxlength="20">
+      </div>
+      <div class="field">
+        <label>页面主题</label>
+        <div class="themes">
+          <label><input type="radio" name="theme" value="violet" checked>
+            <span class="swatch" style="background:radial-gradient(circle at 35% 35%,#c4b5fd,#7c3aed)"></span>午夜紫</label>
+          <label><input type="radio" name="theme" value="pink">
+            <span class="swatch" style="background:radial-gradient(circle at 35% 35%,#fde8f1,#ec4899)"></span>奶油粉</label>
+          <label><input type="radio" name="theme" value="blue">
+            <span class="swatch" style="background:radial-gradient(circle at 35% 35%,#bae6fd,#2563eb)"></span>星空蓝</label>
+        </div>
+      </div>
+      <div class="field">
+        <label for="fStart">我们认识的第一天（选填）</label>
+        <input type="date" id="fStart">
+        <div class="hint">填了就会在祝福页显示「我们认识的第 N 天」，不填则不显示这一行。</div>
+      </div>
+      <div class="btns">
+        <button id="genBtn" type="button">生成预览</button>
+        <button id="dlBtn" type="button" disabled>导出 HTML</button>
+      </div>
+      <div class="hint" style="margin-top:12px">导出后把文件发给对方（微信 / 邮箱都可以），对方点开就能看到，还可以点蛋糕撒花。</div>
+    </section>
+
+    <section class="card">
+      <div class="previewHead"><h2>实时预览</h2><span>手机上打开也是这个效果</span></div>
+      <div class="frameWrap" id="frameWrap">
+        <div class="empty" id="emptyTip">在左边填好信息<br>点「生成预览」，成品就会出现在这里</div>
+        <iframe id="preview" title="生日祝福页预览" style="display:none"></iframe>
+      </div>
+    </section>
+  </div>
+
+  <footer>本工具为单文件网页，生成与导出都在你本地完成，不上传任何内容。</footer>
+</div>
+
+<script>
+"use strict";
+function esc(s){
+  return String(s == null ? "" : s)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+var THEMES = {
+  violet: { bg:"#07040f", glow:"rgba(124,58,237,.55)", glow2:"rgba(167,139,250,.28)",
+            accent:"#c4b5fd", deep:"#7c3aed", cake1:"#4c1d95", cake2:"#6d28d9", cake3:"#8b5cf6", icing:"#ede9fe" },
+  pink:   { bg:"#150710", glow:"rgba(236,72,153,.45)", glow2:"rgba(253,230,200,.20)",
+            accent:"#fbcfe8", deep:"#ec4899", cake1:"#9d174d", cake2:"#db2777", cake3:"#f472b6", icing:"#fff7ed" },
+  blue:   { bg:"#03081a", glow:"rgba(37,99,235,.55)", glow2:"rgba(125,211,252,.25)",
+            accent:"#bae6fd", deep:"#2563eb", cake1:"#1e3a8a", cake2:"#1d4ed8", cake3:"#3b82f6", icing:"#e0f2fe" }
+};
+function daysText(startVal){
+  if(!startVal) return "";
+  var p = startVal.split("-");
+  var start = new Date(+p[0], +p[1]-1, +p[2]);
+  var now = new Date();
+  var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  var n = Math.floor((today - start) / 86400000) + 1;
+  if(n < 1) return "";
+  return "我们认识的第 " + n + " 天";
+}
+function buildBlessing(d){
+  var t = THEMES[d.theme] || THEMES.violet;
+  var stars = "";
+  for(var i=0;i<28;i++){
+    var sx = (i*37+13)%100, sy = (i*53+7)%62, ss = (i%3)+1, sd = (i%5)*0.7;
+    stars += '<span class="star" style="left:'+sx+'%;top:'+sy+'%;width:'+ss+'px;height:'+ss+'px;animation-delay:'+sd+'s"></span>';
+  }
+  var paras = d.msg.split(/\n\s*\n/).map(function(block){
+    var lines = block.split("\n").map(function(x){ return esc(x); }).join("<br>");
+    return "<p>"+lines+"</p>";
+  }).join("");
+  var daysHtml = d.days ? '<div class="days">'+esc(d.days)+'</div>' : "";
+  var colors = "['"+t.accent+"','"+t.deep+"','#fde68a','#ffffff','#f472b6']";
+  return '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="UTF-8">\n'
+  + '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+  + '<title>生日快乐，'+esc(d.name)+'</title>\n<style>\n'
+  + '*{margin:0;padding:0;box-sizing:border-box}\n'
+  + 'body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:'+t.bg+';color:#f5f2ff;min-height:100vh;overflow-x:hidden;position:relative}\n'
+  + '.glow{position:fixed;inset:0;pointer-events:none;background:radial-gradient(760px 520px at 50% -8%,'+t.glow+',transparent 62%),radial-gradient(560px 420px at 88% 108%,'+t.glow2+',transparent 60%),radial-gradient(480px 360px at 6% 96%,'+t.glow2+',transparent 60%)}\n'
+  + '.star{position:fixed;border-radius:50%;background:#fff;opacity:.25;animation:tw 2.8s ease-in-out infinite;pointer-events:none}\n'
+  + '@keyframes tw{0%,100%{opacity:.12}50%{opacity:.85}}\n'
+  + '.balloon{position:fixed;bottom:-190px;width:64px;height:80px;border-radius:50% 50% 50% 50%/55% 55% 45% 45%;opacity:.85;animation:rise linear infinite;pointer-events:none;z-index:1}\n'
+  + '.balloon:after{content:"";position:absolute;left:50%;top:100%;width:1px;height:74px;background:rgba(255,255,255,.35)}\n'
+  + '.balloon:before{content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);border:5px solid transparent;border-top:8px solid inherit}\n'
+  + '@keyframes rise{to{transform:translateY(-130vh)}}\n'
+  + 'main{position:relative;z-index:2;max-width:620px;margin:0 auto;padding:56px 22px 70px;text-align:center}\n'
+  + '.kicker{letter-spacing:.4em;font-size:12px;color:'+t.accent+'}\n'
+  + 'h1{font-size:clamp(42px,10vw,68px);font-weight:900;margin-top:14px;text-shadow:0 0 34px '+t.glow+'}\n'
+  + '.name{font-size:clamp(24px,6vw,34px);font-weight:700;color:'+t.accent+';margin-top:8px}\n'
+  + '.days{display:inline-block;margin-top:18px;padding:7px 16px;border:1px solid '+t.accent+';border-radius:999px;font-size:13px;color:'+t.accent+';background:rgba(255,255,255,.04)}\n'
+  + '.cake{margin:44px auto 6px;width:230px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .15s}\n'
+  + '.cake:active{transform:scale(.96)}\n'
+  + '.candles{display:flex;justify-content:center;gap:34px;margin-bottom:-2px}\n'
+  + '.candle{width:9px;height:42px;border-radius:4px;background:repeating-linear-gradient(45deg,#fff 0 6px,'+t.accent+' 6px 12px);position:relative}\n'
+  + '.flame{position:absolute;left:50%;top:-17px;transform:translateX(-50%);width:13px;height:18px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;background:radial-gradient(circle at 50% 78%,#fff7cc 0 22%,#ffd23e 45%,#ff8a00 100%);animation:flick 0.9s ease-in-out infinite alternate;box-shadow:0 0 18px 5px rgba(255,170,0,.5)}\n'
+  + '@keyframes flick{from{transform:translateX(-50%) scale(1) rotate(-2deg)}to{transform:translateX(-54%) scale(1.1) rotate(2deg)}}\n'
+  + '.layer{margin:0 auto;border-radius:12px;position:relative;box-shadow:inset 0 -10px 0 rgba(0,0,0,.18)}\n'
+  + '.layer:before{content:"";position:absolute;left:0;right:0;top:0;height:14px;border-radius:12px 12px 8px 8px;background:'+t.icing+';opacity:.95}\n'
+  + '.l3{width:120px;height:44px;background:'+t.cake3+'}\n'
+  + '.l2{width:168px;height:50px;background:'+t.cake2+'}\n'
+  + '.l1{width:216px;height:56px;background:'+t.cake1+'}\n'
+  + '.plate{width:250px;height:14px;margin:6px auto 0;border-radius:50%;background:linear-gradient(180deg,rgba(255,255,255,.35),rgba(255,255,255,.06))}\n'
+  + '.cakeHint{font-size:12px;color:rgba(255,255,255,.55);margin-top:10px}\n'
+  + '.letter{margin:38px auto 0;text-align:left;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:28px 26px;line-height:2;font-size:16px;box-shadow:0 24px 50px rgba(0,0,0,.45);backdrop-filter:blur(4px)}\n'
+  + '.letter p{margin-bottom:14px}.letter p:last-child{margin-bottom:0}\n'
+  + '.sign{margin-top:24px;text-align:right;font-size:15px;color:'+t.accent+'}\n'
+  + '#fx{position:fixed;inset:0;pointer-events:none;z-index:5}\n'
+  + '</style>\n</head>\n<body>\n'
+  + '<div class="glow"></div>' + stars + '\n'
+  + '<div class="balloon" style="left:7%;background:'+t.deep+';animation-duration:17s;animation-delay:0s"></div>\n'
+  + '<div class="balloon" style="left:20%;background:'+t.accent+';animation-duration:21s;animation-delay:4s;transform:scale(.75)"></div>\n'
+  + '<div class="balloon" style="left:78%;background:'+t.accent+';animation-duration:19s;animation-delay:2s"></div>\n'
+  + '<div class="balloon" style="left:90%;background:'+t.deep+';animation-duration:23s;animation-delay:7s;transform:scale(.8)"></div>\n'
+  + '<main>\n'
+  + '<div class="kicker">HAPPY BIRTHDAY</div>\n'
+  + '<h1>生日快乐</h1>\n'
+  + '<div class="name">'+esc(d.name)+'</div>\n'
+  + daysHtml + '\n'
+  + '<div class="cake" id="cake"><div class="candles">'
+  + '<div class="candle"><i class="flame"></i></div><div class="candle"><i class="flame"></i></div><div class="candle"><i class="flame"></i></div>'
+  + '</div><div class="layer l3"></div><div class="layer l2"></div><div class="layer l1"></div><div class="plate"></div></div>\n'
+  + '<div class="cakeHint">点一点蛋糕，有惊喜</div>\n'
+  + '<div class="letter">' + paras + '<div class="sign">—— '+esc(d.from)+'</div></div>\n'
+  + '</main>\n<canvas id="fx"></canvas>\n'
+  + '<script>\n'
+  + 'var cv=document.getElementById("fx"),ctx=cv.getContext("2d");\n'
+  + 'function size(){cv.width=innerWidth;cv.height=innerHeight}addEventListener("resize",size);size();\n'
+  + 'var parts=[],raf=null,COLORS='+colors+';\n'
+  + 'function burst(x,y){for(var i=0;i<140;i++){var a=Math.random()*Math.PI*2,sp=4+Math.random()*9;'
+  + 'parts.push({x:x,y:y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-5,g:0.22+Math.random()*0.12,w:5+Math.random()*6,h:8+Math.random()*8,c:COLORS[i%COLORS.length],r:Math.random()*Math.PI,vr:(Math.random()-0.5)*0.3,life:90+Math.random()*40})}if(!raf)loop()}\n'
+  + 'function loop(){ctx.clearRect(0,0,cv.width,cv.height);parts=parts.filter(function(p){return p.life>0&&p.y<cv.height+30});'
+  + 'for(var i=0;i<parts.length;i++){var p=parts[i];p.x+=p.vx;p.y+=p.vy;p.vy+=p.g;p.vx*=0.99;p.r+=p.vr;p.life--;'
+  + 'ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.r);ctx.globalAlpha=Math.max(Math.min(p.life/60,1),0);ctx.fillStyle=p.c;ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);ctx.restore()}'
+  + 'if(parts.length){raf=requestAnimationFrame(loop)}else{ctx.clearRect(0,0,cv.width,cv.height);raf=null}}\n'
+  + 'document.getElementById("cake").addEventListener("click",function(e){burst(e.clientX,e.clientY)});\n'
+  + 'addEventListener("load",function(){setTimeout(function(){burst(innerWidth/2,innerHeight*0.32)},450)});\n'
+  + '<\/script>\n</body>\n</html>';
+}
+
+var lastHTML = "";
+function collect(){
+  return {
+    name: document.getElementById("fName").value.trim() || "亲爱的你",
+    msg: document.getElementById("fMsg").value.trim(),
+    from: document.getElementById("fFrom").value.trim() || "爱你的人",
+    theme: document.querySelector('input[name="theme"]:checked').value,
+    days: daysText(document.getElementById("fStart").value)
+  };
+}
+document.getElementById("genBtn").addEventListener("click", function(){
+  lastHTML = buildBlessing(collect());
+  var f = document.getElementById("preview");
+  document.getElementById("emptyTip").style.display = "none";
+  f.style.display = "block";
+  f.srcdoc = lastHTML;
+  document.getElementById("dlBtn").disabled = false;
+});
+document.getElementById("dlBtn").addEventListener("click", function(){
+  if(!lastHTML) return;
+  var blob = new Blob([lastHTML], {type:"text/html;charset=utf-8"});
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "birthday-for-you.html";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 400);
+});
+</script>
